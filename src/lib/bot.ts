@@ -11,6 +11,8 @@ import { isSolanaAddress, usdcBalance } from "./solana";
 import { store, type Invoice, type Merchant } from "./store";
 import { answer, edit, editCaption, esc, send, sendPhoto, type Keyboard, type TgUpdate } from "./telegram";
 import { isBase58Address, WSOL_MINT } from "./tokens";
+import { ApiError, checkWebhookUrl, issueKey } from "./api";
+import { invoiceChanged } from "./events";
 
 /**
  * The merchant side of Orcinus lives in Telegram:
@@ -183,7 +185,7 @@ const invoiceKeyboard = (i: Invoice): Keyboard =>
     ? [
         urlButton("Open checkout page", checkoutUrl(i.id)),
         [
-          { text: "🔄 Check payment", callback_data: `inv:check:${i.id}` },
+          { text: "Check payment", callback_data: `inv:check:${i.id}` },
           { text: "✖️ Cancel", callback_data: `inv:cancel:${i.id}` },
         ],
       ].filter((r) => r.length)
@@ -247,6 +249,25 @@ async function checkToken(m: Merchant, query: string) {
   );
 }
 
+/* ---------------------------------------------------------- developers */
+
+async function apiKey(m: Merchant, rotate = false) {
+  if (!m.settle) return askPayout(m);
+  const docs = `${config.PUBLIC_URL}/developers`;
+  if (m.api && !rotate) {
+    return send(
+      m.chatId!,
+      `<b>Developer API</b>\n\nKey: <code>sk_live_…${m.api.keyHint}</code> (shown once when it was made)\nWebhook: ${m.api.webhookUrl ? `<code>${esc(m.api.webhookUrl)}</code>` : "not set, use /webhook"}\nWebhook secret:\n<tg-spoiler><code>${m.api.webhookSecret}</code></tg-spoiler>\n\nDocs: ${docs}`,
+      [[{ text: "Make a new key (old one stops working)", callback_data: "api:new" }]],
+    );
+  }
+  const { key, merchant } = await issueKey(m);
+  return send(
+    m.chatId!,
+    `<b>Your API key</b> (tap to reveal, copy it now: it won't be shown again)\n<tg-spoiler><code>${key}</code></tg-spoiler>\n\nWebhook secret, for checking signatures:\n<tg-spoiler><code>${merchant.api!.webhookSecret}</code></tg-spoiler>\n\nCheckouts you create pay into ${merchant.settle!.type === "bank" ? "your bank account" : "your wallet"}, the same as charges made here.\n\nNext: <code>/webhook https://yourapp.com/orcinus</code>\nDocs: ${docs}\n\nKeep the key on your server. Anyone with it can create checkouts for you (they can't move your money).`,
+  );
+}
+
 /* ---------------------------------------------------------- dispatcher */
 
 const HELP = `<b>Orca commands</b>
@@ -257,7 +278,9 @@ const HELP = `<b>Orca commands</b>
 /rates: live rates for USDC
 /wallet: where your money goes
 /name Mama's Kitchen: rename your shop
-/settings: currency and payouts`;
+/settings: currency and payouts
+/api: API key for developers
+/webhook https://…: where we POST payment events`;
 
 export async function handleUpdate(u: TgUpdate) {
   if (u.callback_query) return onCallback(u.callback_query);
@@ -290,6 +313,23 @@ export async function handleUpdate(u: TgUpdate) {
         if (!arg) return send(chatId, "Send it like this: <code>/name Mama's Kitchen</code>");
         await store.saveMerchant({ ...m, name: arg.slice(0, 40) });
         return send(chatId, `Done. Customers will see <b>${esc(arg.slice(0, 40))}</b> on checkout.`, MAIN_MENU);
+      case "/api":
+      case "/apikey":
+        return apiKey(m);
+      case "/webhook": {
+        if (!m.api) return send(chatId, "Run /api first to get an API key.");
+        if (!arg) return send(chatId, `Webhook: ${m.api.webhookUrl ? `<code>${esc(m.api.webhookUrl)}</code>` : "not set"}\n\nSet it like this: <code>/webhook https://yourapp.com/orcinus</code>\nTurn it off: <code>/webhook off</code>`);
+        let url: string | null = null;
+        if (arg.toLowerCase() !== "off") {
+          try {
+            url = checkWebhookUrl(arg);
+          } catch (e) {
+            return send(chatId, esc(e instanceof ApiError ? e.message : "That URL isn't valid."));
+          }
+        }
+        await store.saveMerchant({ ...m, api: { ...m.api, webhookUrl: url } });
+        return send(chatId, url ? `Done. We'll POST <code>checkout.paid</code>, <code>checkout.expired</code> and <code>checkout.cancelled</code> events to\n<code>${esc(url)}</code>` : "Webhooks are off.");
+      }
       case "/check":
         if (!arg) {
           await store.setConversation(chatId, { step: "await_check" });
@@ -415,6 +455,10 @@ async function onCallback(q: NonNullable<TgUpdate["callback_query"]>) {
       await send(chatId, `✅ Linked. Every payment will be paid to <b>${esc(d.accountName)}</b> (${esc(d.bankName)} ••${d.last4}) in naira, automatically.`);
       return welcome(updated);
     }
+    if (data === "api:new") {
+      await answer(q.id);
+      return apiKey(m, true);
+    }
     if (data.startsWith("inv:")) {
       const [, action, id] = data.split(":");
       const inv = await store.invoice(id);
@@ -423,12 +467,12 @@ async function onCallback(q: NonNullable<TgUpdate["callback_query"]>) {
         if (inv.status !== "pending") return answer(q.id, `Already ${inv.status}`);
         const c = (await store.updateInvoice(id, { status: "cancelled" }))!;
         await answer(q.id, "Cancelled");
-        return announceInvoice(c, false);
+        return invoiceChanged(c, "pending");
       }
       const before = inv.status;
       const after = await detectPayment(inv);
       await answer(q.id, after.status === "paid" ? "Paid ✅" : after.status === "expired" ? "Expired" : "Not paid yet");
-      if (after.status !== before) return announceInvoice(after, after.status === "paid");
+      if (after.status !== before) return invoiceChanged(after, before);
       return;
     }
     await answer(q.id);

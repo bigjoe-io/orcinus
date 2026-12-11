@@ -25,6 +25,7 @@ type Invoice = {
   expiresAt: number;
   paid: { method?: "token" | "bank"; signature: string; symbol: string | null; amountIn: number | null; usdcReceived: number; at: number } | null;
   bankTransfer: boolean;
+  redirectUrl: string | null;
   bank: { accountNumber: string; accountName: string; bankName: string; fiat: number; usdc: number; status: string } | null;
 };
 
@@ -212,7 +213,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
         <span className="text-xs text-muted-foreground">Secure checkout on Solana</span>
       </header>
 
-      <div className="container-page grid flex-1 gap-6 pb-12 lg:grid-cols-[1fr_420px]">
+      <div className="container-page grid flex-1 items-start gap-6 pb-12 lg:grid-cols-[minmax(0,1fr)_420px]">
         {/* ------------------------------------------------ amount + token */}
         <section className="glass rounded-lg p-6 md:p-8">
           <p className="text-sm text-muted-foreground">Pay {inv.merchantName}</p>
@@ -311,7 +312,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
         </section>
 
         {/* ------------------------------------------------------- pay */}
-        <aside className="glass flex flex-col rounded-lg p-6 md:p-8">
+        <aside className="glass flex flex-col rounded-lg p-6 md:p-8 lg:sticky lg:top-6">
           {pending && method === "bank" ? (
             <>
               <div className="flex items-center justify-between">
@@ -347,9 +348,9 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
                   {mm}:{ss}
                 </span>
               </div>
-              <div className="mt-4 flex aspect-square items-center justify-center rounded-lg bg-white p-4">
+              <div className="mx-auto mt-4 flex size-64 shrink-0 items-center justify-center rounded-lg border border-border bg-white p-3 md:size-72">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {qr ? <img src={qr} alt="Solana Pay QR code" className={cn("size-full", blocked && "opacity-20")} /> : <Loader2 className="size-6 animate-spin" />}
+                {qr ? <img src={qr} alt="Solana Pay QR code" width={264} height={264} className={cn("block size-full object-contain", blocked && "opacity-20")} /> : <Loader2 className="size-6 animate-spin" />}
               </div>
               <p className="mt-3 text-center text-xs text-muted-foreground">Open Phantom, Solflare or Backpack and scan with the wallet&apos;s own scanner.</p>
 
@@ -410,7 +411,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
               </p>
             </div>
           )}
-          <p className="mt-auto pt-6 text-center text-xs text-muted-foreground">
+          <p className="pt-6 text-center text-xs text-muted-foreground">
             Prices and liquidity: <a className="underline" href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Data by CoinGecko</a> · Swaps: Jupiter
           </p>
         </aside>
@@ -449,12 +450,17 @@ function QuotePanel({ mint, quote, err, loading }: { mint: string; quote: Quote 
         liquid token that covers the amount. You see the exact amount in your wallet before approving.
       </div>
     );
-  if (loading && !quote) return <div className="mt-6 flex items-center gap-2 rounded-lg bg-panel p-5 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Getting a live quote…</div>;
-  if (err) return <div className="mt-6 rounded-lg bg-warning-soft p-5 text-sm text-warning">{err}</div>;
+  if (loading && !quote)
+    return (
+      <div className="mt-6 flex min-h-[21.5rem] sm:min-h-64 items-center justify-center gap-2 rounded-lg bg-panel p-5 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" /> Getting a live quote…
+      </div>
+    );
+  if (err) return <div className="mt-6 flex min-h-[21.5rem] sm:min-h-64 items-center rounded-lg bg-warning-soft p-5 text-sm text-warning">{err}</div>;
   if (!quote) return null;
   const v = quote.verdict;
   return (
-    <div className="mt-6 rounded-lg bg-panel p-5">
+    <div className="mt-6 min-h-[21.5rem] sm:min-h-64 rounded-lg bg-panel p-5">
       <div className="flex items-center gap-3">
         <TokenIcon src={quote.image} symbol={quote.symbol} />
         <div className="flex-1">
@@ -525,9 +531,26 @@ function Paid({ inv }: { inv: Invoice }) {
       {!p.signature.startsWith("paj:") && <a href={`https://solscan.io/tx/${p.signature}`} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1 text-sm font-medium underline">
         View transaction <ExternalLink className="size-3.5" />
       </a>}
-      {p.symbol && p.symbol !== "USDC" && <p className="mt-4 text-xs text-muted-foreground">Swapped to USDC in the same transaction.</p>}
+      {p.symbol && p.symbol !== "USDC" && p.method !== "bank" && <p className="mt-4 text-xs text-muted-foreground">Swapped to USDC in the same transaction.</p>}
+      {inv.redirectUrl && (
+        <a href={returnUrl(inv.redirectUrl, inv.id)} className="focus-ring mt-6 flex min-h-11 items-center justify-center rounded-md bg-ink px-6 text-[15px] font-medium text-white">
+          Back to {inv.merchantName}
+        </a>
+      )}
     </div>
   );
+}
+
+/** The merchant's return URL, with the checkout id and status appended. */
+function returnUrl(raw: string, id: string) {
+  try {
+    const u = new URL(raw);
+    u.searchParams.set("checkout_id", id);
+    u.searchParams.set("status", "paid");
+    return u.toString();
+  } catch {
+    return raw;
+  }
 }
 
 /** Universal links that open this checkout inside a wallet's built-in browser, where it can connect and pay. */

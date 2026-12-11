@@ -1,5 +1,6 @@
 import "server-only";
-import { announceInvoice, handleUpdate } from "./bot";
+import { handleUpdate } from "./bot";
+import { invoiceChanged } from "./events";
 import { config, telegramEnabled } from "./config";
 import { detectPayment } from "./payments";
 import { store } from "./store";
@@ -34,15 +35,17 @@ async function watchLoop() {
   }
 }
 
-export async function checkOpenInvoices() {
-  for (const inv of await store.openInvoices()) {
+export async function checkOpenInvoices(): Promise<number> {
+  const open = await store.openInvoices();
+  for (const inv of open) {
     const before = inv.status;
     const after = await detectPayment(inv);
     if (after.status !== before) {
       console.log(`[watcher] ${inv.id}: ${before} → ${after.status}`);
-      await announceInvoice(after, after.status === "paid").catch((e) => console.error("[watcher] announce", e.message));
+      await invoiceChanged(after, before);
     }
   }
+  return open.length;
 }
 
 async function registerWebhook() {
@@ -68,6 +71,7 @@ async function setCommands() {
       { command: "rates", description: "Live USDC rates" },
       { command: "wallet", description: "Where your money goes" },
       { command: "settings", description: "Currency and payouts" },
+      { command: "api", description: "API key for developers" },
       { command: "help", description: "How Orca works" },
     ],
   }).catch(() => undefined);

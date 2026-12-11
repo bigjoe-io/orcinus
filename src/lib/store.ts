@@ -26,6 +26,8 @@ export type Merchant = {
   currency: Currency;
   settle: Settlement | null;
   createdAt: number;
+  /** Developer API access. The key itself is never stored, only its SHA-256. */
+  api?: { keyHash: string; keyHint: string; webhookUrl: string | null; webhookSecret: string; createdAt: number };
 };
 
 export type InvoiceStatus = "pending" | "paid" | "expired" | "cancelled";
@@ -63,6 +65,13 @@ export type Invoice = {
   /** What the last wallet asked to pay with (from the Solana Pay request). */
   attempt?: { account: string; mint: string; symbol: string; inAmount: number; at: number };
   bank?: BankOrder;
+  /** Set for checkouts made through the developer API. */
+  source?: "bot" | "api" | "demo";
+  reference?: string | null;
+  metadata?: Record<string, string> | null;
+  redirectUrl?: string | null;
+  /** Webhook deliveries by event, so each event is sent once. */
+  webhooks?: Record<string, { at: number; ok: boolean; status: number | null }>;
   paid?: {
     method?: "token" | "bank";
     signature: string;
@@ -94,6 +103,8 @@ type Store = {
   setConversation(chatId: number, c: Conversation | null): Promise<void>;
   telegramOffset(): Promise<number>;
   setTelegramOffset(n: number): Promise<void>;
+  merchantIdForKey(keyHash: string): Promise<string | null>;
+  setKey(keyHash: string, merchantId: string | null): Promise<void>;
 };
 
 /** Pending, or expired in the last 2 hours (late payments still count). */
@@ -106,6 +117,7 @@ type Db = {
   invoices: Record<string, Invoice>;
   conversations: Record<string, Conversation>;
   telegramOffset: number;
+  apiKeys?: Record<string, string>;
 };
 
 function fileStore(): Store {
@@ -164,6 +176,14 @@ function fileStore(): Store {
     telegramOffset: async () => load().telegramOffset,
     async setTelegramOffset(n) {
       load().telegramOffset = n;
+      save();
+    },
+    merchantIdForKey: async (h) => load().apiKeys?.[h] ?? null,
+    async setKey(h, merchantId) {
+      const db = load();
+      db.apiKeys ??= {};
+      if (merchantId) db.apiKeys[h] = merchantId;
+      else delete db.apiKeys[h];
       save();
     },
   };
@@ -234,6 +254,11 @@ function redisStore(url: string, token: string): Store {
     telegramOffset: async () => Number((await cmd<string | null>("GET", `${P}tgoffset`)) ?? 0),
     async setTelegramOffset(n) {
       await cmd("SET", `${P}tgoffset`, n);
+    },
+    merchantIdForKey: (h) => cmd<string | null>("GET", `${P}key:${h}`),
+    async setKey(h, merchantId) {
+      if (merchantId) await cmd("SET", `${P}key:${h}`, merchantId);
+      else await cmd("DEL", `${P}key:${h}`);
     },
   };
   return s;

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { announceInvoice } from "@/lib/bot";
+import { invoiceChanged } from "@/lib/events";
 import { detectPayment, publicInvoice } from "@/lib/payments";
 import { store } from "@/lib/store";
 
@@ -15,7 +15,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/invoices/[id]">
     lastCheck.set(id, Date.now());
     const before = inv.status;
     inv = await detectPayment(inv).catch(() => inv!);
-    if (inv.status !== before) void announceInvoice(inv, inv.status === "paid").catch(() => undefined);
+    if (inv.status !== before) await invoiceChanged(inv, before);
   }
   return NextResponse.json(publicInvoice(inv));
 }

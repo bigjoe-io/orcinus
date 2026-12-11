@@ -23,7 +23,7 @@ function Bubble({ out, children, at, className }: { out?: boolean; children: Rea
     <div className={cn("orca-msg flex", out ? "justify-end" : "justify-start")} style={delay(at)}>
       <div
         className={cn(
-          "max-w-[86%] rounded-2xl px-3 py-2 text-[12.5px] leading-snug shadow-sm",
+          "flow-root max-w-[86%] rounded-2xl px-3 py-2 text-[12.5px] leading-snug shadow-sm",
           out ? "rounded-br-md bg-[#e7f8d6] text-ink" : "rounded-bl-md bg-white text-ink",
           className,
         )}
@@ -66,24 +66,25 @@ export async function TelegramChat({ amount = "₦15,000", note = "jollof rice",
           {amount.replace("₦", "").replace(",", "")} {note}
           <Time t="12:04" read />
         </Bubble>
-        <Bubble at={1.1} className="p-1.5">
+        <Bubble at={1.1} className="w-full p-1.5">
           <div className="rounded-xl bg-white p-2">
             <div className="mx-auto size-28 [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: qr }} />
           </div>
-          <div className="px-1.5 pt-1.5">
+          <div className="flow-root px-1.5 pt-1.5">
             <p className="font-semibold">
               {amount} · {note}
             </p>
             <p className="text-[11.5px] text-[#55606f]">= {usdc} USDC · scan to pay with any token</p>
             <Time t="12:04" />
           </div>
-          <div className="mt-1.5 grid grid-cols-2 gap-1">
-            <span className="rounded-lg bg-[#f4f6f8] py-1.5 text-center text-[11px] font-medium text-[#2f8ae0]">🔄 Check payment</span>
-            <span className="rounded-lg bg-[#f4f6f8] py-1.5 text-center text-[11px] font-medium text-[#2f8ae0]">Open checkout</span>
-          </div>
         </Bubble>
+        {/* Inline keyboard: Telegram draws it under the message, not inside it. */}
+        <div className="orca-msg -mt-1 grid w-[86%] grid-cols-2 gap-1" style={delay(1.3)}>
+          <span className="rounded-md bg-black/25 px-2 py-1.5 text-center text-[11px] font-medium whitespace-nowrap text-white">Check payment</span>
+          <span className="rounded-md bg-black/25 px-2 py-1.5 text-center text-[11px] font-medium whitespace-nowrap text-white">Open checkout</span>
+        </div>
         <Bubble at={2.6}>
-          💸 <b>{amount} received</b> for {note}
+          <b>{amount} received</b> for {note}
           <br />
           Paid with {paidWith} → {usdc} USDC
           <Time t="12:05" />

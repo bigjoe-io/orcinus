@@ -37,6 +37,9 @@ export default async function Home() {
               <a href="#faq" className="focus-ring rounded-md px-4 py-2 text-ink/70 hover:text-ink">
                 FAQs
               </a>
+              <a href="/developers" className="focus-ring rounded-md px-4 py-2 text-ink/70 hover:text-ink">
+                Developers
+              </a>
             </div>
             <ButtonLink href={bot} className="min-h-10 px-5 text-sm">
               Open Orca
@@ -334,7 +337,7 @@ export default async function Home() {
             <p className="mt-3 text-sm text-white/60">Get paid in anything.</p>
           </div>
           <FooterCol title="Product" links={[["Orca on Telegram", bot], ["How it works", "#how"], ["Liquidity check", "#liquidity"], ["Live rates", "#rates"]]} />
-          <FooterCol title="Developers" links={[["GitHub", GITHUB], ["Solana Pay", "https://docs.solanapay.com"], ["README", `${GITHUB}#readme`]]} />
+          <FooterCol title="Developers" links={[["API docs", "/developers"], ["GitHub", GITHUB], ["Solana Pay", "https://docs.solanapay.com"], ["README", `${GITHUB}#readme`]]} />
           <FooterCol title="Powered by" links={[["CoinGecko API", "https://www.coingecko.com/en/api"], ["Jupiter", "https://jup.ag"], ["PAJ Cash", "https://paj.cash"]]} />
           <FooterCol title="Help" links={[["FAQs", "#faq"], ["Message Orca", bot]]} />
         </div>

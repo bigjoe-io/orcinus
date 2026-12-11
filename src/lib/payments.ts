@@ -19,21 +19,31 @@ import { knownToken, STABLES, USDC_MINT, WSOL_MINT } from "./tokens";
 
 /* ------------------------------------------------------------- invoices */
 
-export async function createInvoice(m: Merchant, fiat: number, note: string | null): Promise<Invoice> {
+export type InvoiceOptions = {
+  currency?: Currency;
+  source?: Invoice["source"];
+  reference?: string | null;
+  metadata?: Record<string, string> | null;
+  redirectUrl?: string | null;
+  ttlMin?: number;
+};
+
+export async function createInvoice(m: Merchant, fiat: number, note: string | null, opts: InvoiceOptions = {}): Promise<Invoice> {
   if (!m.settle) throw new Error("Set where payments should go first");
   if (!(fiat > 0)) throw new Error("Amount must be more than zero");
+  const currency = opts.currency ?? m.currency;
 
   // Bank payouts are priced at PAJ's cash-out rate so the full naira amount reaches the bank.
   let rate: number;
   let rateSource: Invoice["rateSource"] = "coingecko";
-  if (m.settle.type === "bank" && m.currency === "NGN") {
+  if (m.settle.type === "bank" && currency === "NGN") {
     rate = await paj.sellRate("NGN");
     rateSource = "paj";
   } else {
-    rate = (await fiatPerUsdc())[m.currency];
+    rate = (await fiatPerUsdc())[currency];
   }
   const usdc = Math.ceil((fiat / rate) * 100) / 100;
-  if (usdc < 0.1) throw new Error(`That's under 0.10 USDC. Charge at least ${CURRENCIES[m.currency].symbol}${Math.ceil(rate * 0.1)}.`);
+  if (usdc < 0.1) throw new Error(`That's under 0.10 USDC. Charge at least ${CURRENCIES[currency].symbol}${Math.ceil(rate * 0.1)}.`);
   if (m.settle.type === "bank" && usdc < 1) throw new Error(`Bank payouts start at 1 USDC (about ₦${Math.ceil(rate)}).`);
 
   const now = Date.now();
@@ -42,7 +52,7 @@ export async function createInvoice(m: Merchant, fiat: number, note: string | nu
     merchantId: m.id,
     merchantName: m.name,
     fiat,
-    currency: m.currency,
+    currency,
     note: note?.slice(0, 120) || null,
     usdc,
     usdcUnits: String(Math.round(usdc * 1e6)),
@@ -52,7 +62,11 @@ export async function createInvoice(m: Merchant, fiat: number, note: string | nu
     settleType: m.settle.type,
     status: "pending",
     createdAt: now,
-    expiresAt: now + config.INVOICE_TTL_MIN * 60_000,
+    expiresAt: now + (opts.ttlMin ?? config.INVOICE_TTL_MIN) * 60_000,
+    source: opts.source ?? "bot",
+    reference: opts.reference ?? null,
+    metadata: opts.metadata ?? null,
+    redirectUrl: opts.redirectUrl ?? null,
   });
 }
 
@@ -72,6 +86,7 @@ export function publicInvoice(i: Invoice) {
     createdAt: i.createdAt,
     expiresAt: i.expiresAt,
     paid: i.paid ?? null,
+    redirectUrl: i.redirectUrl ?? null,
     bankTransfer: bankTransferAvailable(i),
     bank: i.bank
       ? {

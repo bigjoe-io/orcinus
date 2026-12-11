@@ -208,3 +208,65 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ------------------------------------------------------------------ motion
+ * Scroll reveals (set up by <ScrollMotion/>). Nothing is hidden unless the
+ * script added `.motion` to <html>, so the page works without JavaScript.
+ */
+.motion [data-reveal] {
+  opacity: 0;
+  transform: translateY(32px);
+  transition:
+    opacity 0.9s cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition-delay: var(--d, 0ms);
+}
+.motion [data-reveal="left"] {
+  transform: translateX(-48px);
+}
+.motion [data-reveal="right"] {
+  transform: translateX(48px);
+}
+.motion [data-reveal="scale"] {
+  transform: scale(0.92);
+}
+.motion [data-reveal="fan"] {
+  transform: none;
+}
+.motion [data-reveal][data-inview] {
+  opacity: 1;
+  transform: none;
+}
+
+/* The fan of QR cards: stacked until it scrolls into view, then spreads out. */
+.fan-card {
+  transition:
+    rotate 1.1s cubic-bezier(0.2, 0.8, 0.2, 1),
+    translate 1.1s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-delay: 0.15s;
+}
+.motion [data-reveal="fan"]:not([data-inview]) .fan-card {
+  rotate: 0deg !important;
+  translate: 0 48px !important;
+}
+
+/* Hero copy drifts up and fades as you scroll away from it. */
+.motion .parallax-up {
+  transform: translateY(calc(var(--scroll, 0) * -0.18px));
+  opacity: max(0, calc(1 - var(--scroll, 0) / 700));
+}
+/* Layers that drift slower than the page. */
+.motion .parallax-slow {
+  transform: translateY(calc(var(--scroll, 0) * 0.08px));
+}
+
+@keyframes orca-float-up {
+  0% { transform: translateY(0) rotate(0deg); opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { transform: translateY(-120vh) rotate(360deg); opacity: 0; }
+}
+.orca-float-up {
+  animation: orca-float-up var(--dur, 18s) linear infinite;
+  animation-delay: var(--delay, 0s);
+}

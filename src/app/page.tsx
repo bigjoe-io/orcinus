@@ -24,17 +24,17 @@ export default async function Home() {
       <ScrollMotion />
       {/* ------------------------------------------------------------ hero */}
       <section className="p-2 md:p-3">
-        <div className="relative overflow-hidden rounded-[2rem] md:rounded-[2.5rem]" style={{ background: "var(--gradient-peach)" }}>
+        <div className="relative overflow-hidden rounded-xl" style={{ background: "var(--gradient-peach)" }}>
           <nav className="container-page relative z-10 flex h-16 items-center justify-between md:h-20">
             <Logo />
             <div className="hidden items-center gap-1 text-sm md:flex">
-              <a href="#how" className="focus-ring rounded-full px-4 py-2 text-ink/70 hover:text-ink">
+              <a href="#how" className="focus-ring rounded-md px-4 py-2 text-ink/70 hover:text-ink">
                 How it works
               </a>
-              <a href="#liquidity" className="focus-ring rounded-full px-4 py-2 text-ink/70 hover:text-ink">
+              <a href="#liquidity" className="focus-ring rounded-md px-4 py-2 text-ink/70 hover:text-ink">
                 Liquidity check
               </a>
-              <a href="#faq" className="focus-ring rounded-full px-4 py-2 text-ink/70 hover:text-ink">
+              <a href="#faq" className="focus-ring rounded-md px-4 py-2 text-ink/70 hover:text-ink">
                 FAQs
               </a>
             </div>
@@ -46,10 +46,10 @@ export default async function Home() {
           <div className="container-page relative z-10 flex flex-col items-center pt-8 text-center md:pt-12">
             <div className="parallax-up relative z-20 flex flex-col items-center">
             <div className="flex flex-wrap justify-center gap-2 text-[11px] font-medium text-ink/70">
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/70 px-3 py-1 backdrop-blur">
+              <span className="inline-flex items-center gap-1 rounded bg-white px-2.5 py-1">
                 <Zap className="size-3 text-primary" /> Built on Solana Pay
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/70 px-3 py-1 backdrop-blur">
+              <span className="inline-flex items-center gap-1 rounded bg-white px-2.5 py-1">
                 <Sparkles className="size-3 text-primary" /> Live data by CoinGecko
               </span>
             </div>
@@ -129,7 +129,7 @@ export default async function Home() {
           </ButtonLink>
         </div>
         <div className="flex justify-center">
-          <div data-reveal="scale" style={{ "--d": "150ms" } as React.CSSProperties} className="flex w-full max-w-md justify-center rounded-[2.5rem] bg-[#f6efe9] px-6 pt-10">
+          <div data-reveal="scale" style={{ "--d": "150ms" } as React.CSSProperties} className="flex w-full max-w-md justify-center rounded-lg bg-[#f6efe9] px-6 pt-10">
             <div className="h-[420px] overflow-hidden">
               <PhoneFrame>
                 <CheckoutScreen />
@@ -144,7 +144,7 @@ export default async function Home() {
         <div className="order-2 flex justify-center md:order-1">
           <div data-reveal="left" className="relative w-full max-w-md">
             <span className="absolute -top-8 left-2 -rotate-6 font-mono text-xs text-primary">checked before you sign ↘</span>
-            <div className="rounded-[2rem] bg-ink p-6 text-white shadow-xl">
+            <div className="rounded-lg bg-ink p-6 text-white">
               <div className="flex items-center gap-3">
                 <span className="flex size-10 items-center justify-center rounded-full bg-white/10">
                   <Droplets className="size-5" />
@@ -160,7 +160,7 @@ export default async function Home() {
                 <Row label="Price impact (Jupiter)" value="0.29%" ok />
                 <Row label="Route" value="Raydium CLMM → USDC" />
               </dl>
-              <p className="mt-6 flex items-center gap-2 rounded-2xl bg-success/20 px-4 py-3 text-sm text-[#86efac]">
+              <p className="mt-6 flex items-center gap-2 rounded-md bg-success/20 px-4 py-3 text-sm text-[#86efac]">
                 <ShieldCheck className="size-4" /> Safe to accept. The merchant gets exactly 10.96 USDC.
               </p>
             </div>
@@ -191,19 +191,19 @@ export default async function Home() {
         <div className="container-page relative flex flex-col items-center py-20 text-center md:py-28">
           <h2 data-reveal className="text-4xl font-semibold tracking-tight text-white md:text-5xl">Prices have no borders</h2>
           <p className="mt-4 max-w-lg text-white/80">Price in seven currencies. Every charge is converted at CoinGecko&apos;s live rate, refreshed every minute.</p>
-          <a href="#rates" className="focus-ring mt-7 rounded-full bg-white px-5 py-2.5 text-sm font-medium text-ink">
+          <a href="#rates" className="focus-ring mt-7 rounded-md bg-white px-5 py-2.5 text-sm font-medium text-ink">
             See live rates
           </a>
 
-          <div id="rates" data-reveal="scale" className="mt-14 w-full max-w-2xl rounded-[2rem] border border-white/30 bg-white/15 p-5 text-left text-white backdrop-blur-xl md:p-7">
+          <div id="rates" data-reveal="scale" className="mt-14 w-full max-w-2xl rounded-lg border border-white/15 bg-white/10 p-5 text-left text-white md:p-7">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 rounded-full bg-white/20 px-3 py-1 text-xs font-medium">🇳🇬 NGN · per 1 USDC</span>
+              <span className="inline-flex items-center gap-2 rounded bg-white/15 px-2 py-0.5 text-xs font-medium">🇳🇬 NGN · per 1 USDC</span>
               <span className="text-xs text-white/70">CoinGecko</span>
             </div>
             <p className="mt-4 font-mono text-4xl font-semibold tabular-nums md:text-5xl">{rates ? formatFiat(rates.NGN, "NGN") : "–"}</p>
             <ul className="mt-6 grid grid-cols-3 gap-2 sm:grid-cols-6">
               {CURRENCY_CODES.filter((c) => c !== "NGN").map((c: Currency) => (
-                <li key={c} className="rounded-2xl bg-white/15 px-3 py-2">
+                <li key={c} className="rounded-md bg-white/15 px-3 py-2">
                   <p className="text-[11px] text-white/70">
                     {CURRENCIES[c].flag} {c}
                   </p>
@@ -220,7 +220,7 @@ export default async function Home() {
         <div className="container-page flex flex-col items-center py-20 text-center md:py-28">
           <h2 data-reveal className="text-4xl font-semibold tracking-tight md:text-5xl">Paid from anywhere</h2>
           <p className="mt-4 max-w-lg text-white/70">A customer in Manila can pay a shop in Lagos with JUP. It settles on Solana in seconds, in one transaction.</p>
-          <a href={bot} className="focus-ring mt-7 rounded-full bg-white px-5 py-2.5 text-sm font-medium text-ink">
+          <a href={bot} className="focus-ring mt-7 rounded-md bg-white px-5 py-2.5 text-sm font-medium text-ink">
             Start now
           </a>
           <Globe />
@@ -229,12 +229,12 @@ export default async function Home() {
 
       {/* ----------------------------------------------- our promise */}
       <section className="container-page py-20 text-center md:py-28">
-        <span className="rounded-full bg-ink px-3 py-1 text-[11px] font-medium text-white">Our promise</span>
+        <p className="text-xs font-medium tracking-widest text-ink/50 uppercase">Our promise</p>
         <h2 data-reveal className="mt-5 text-4xl font-semibold tracking-tight text-ink md:text-5xl">Your money, never ours</h2>
         <p className="mx-auto mt-4 max-w-xl text-ink/70">
           Orcinus never holds funds. The customer&apos;s wallet swaps and pays you directly, in a single transaction you can check on Solscan.
         </p>
-        <div className="mt-12 grid gap-3 overflow-hidden rounded-[2rem] bg-ink p-3 text-left md:grid-cols-4">
+        <div className="mt-12 grid overflow-hidden rounded-lg bg-ink text-left md:grid-cols-4 [&>*+*]:border-t [&>*+*]:border-white/10 md:[&>*+*]:border-t-0 md:[&>*+*]:border-l">
           <Promise d={0} icon={<Globe2 className="size-5" />} big="7" label="currencies to price in" />
           <Promise d={120} icon={<Sparkles className="size-5" />} big="Any" label="liquid SPL token accepted" />
           <Promise d={240} icon={<Zap className="size-5" />} big="1" label="transaction: swap + pay" />
@@ -245,26 +245,26 @@ export default async function Home() {
       {/* ------------------------------------------- orange: who it's for */}
       <section className="bg-ink text-white">
         <div className="container-page py-20 text-center md:py-28">
-          <span className="rounded-full bg-white px-3 py-1 text-[11px] font-medium text-ink">Made for</span>
+          <p className="text-xs font-medium tracking-widest text-white/50 uppercase">Made for</p>
           <h2 data-reveal className="mt-5 text-4xl font-semibold tracking-tight md:text-5xl">Every kind of counter</h2>
           <p className="mx-auto mt-4 max-w-lg text-white/70">A few ways sellers can use Orcinus.</p>
-          <div className="mt-12 grid gap-4 text-left md:grid-cols-3">
-            <UseCase d={0} who="Food vendor · Lagos" icon="🍛">
+          <div className="mt-12 grid gap-px overflow-hidden rounded-lg bg-white/15 text-left md:grid-cols-3">
+            <UseCase d={0} who="Food vendor · Lagos" icon="NGN">
               Prices in naira. Customers pay with SOL or BONK. Every sale is paid into a Nigerian bank account in naira, automatically.
             </UseCase>
-            <UseCase d={120} who="Café · Berlin" icon="☕">
+            <UseCase d={120} who="Café · Berlin" icon="EUR">
               Prices a flat white at €3.20. Tourists pay with whatever they hold. The café keeps USDC in its own wallet.
             </UseCase>
-            <UseCase d={240} who="Freelancer · Manila" icon="💻">
+            <UseCase d={240} who="Freelancer · Manila" icon="PHP">
               Sends a ₱12,000 checkout link in Telegram. The client pays with JUP, and the freelancer receives exactly the invoiced USDC.
             </UseCase>
-            <UseCase d={0} who="Market stall · Kuala Lumpur" icon="🛍️">
+            <UseCase d={0} who="Market stall · Kuala Lumpur" icon="MYR">
               Shows the QR code on a phone at the stall. Orca pings the moment a payment lands.
             </UseCase>
-            <UseCase d={120} who="Tutor · Toronto" icon="📚">
+            <UseCase d={120} who="Tutor · Toronto" icon="CAD">
               Charges C$40 a session. Orca&apos;s /sales shows who paid and with which token.
             </UseCase>
-            <UseCase d={240} who="Merch table · Sydney" icon="🎸">
+            <UseCase d={240} who="Merch table · Sydney" icon="AUD">
               Fans pay with WIF. Orca refuses any token too thin to swap.
             </UseCase>
           </div>
@@ -274,14 +274,14 @@ export default async function Home() {
       {/* ------------------------------------------------------------- FAQ */}
       <section id="faq" className="container-page py-20 md:py-28">
         <div className="text-center">
-          <span className="rounded-full bg-ink px-3 py-1 text-[11px] font-medium text-white">FAQs</span>
+          <p className="text-xs font-medium tracking-widest text-ink/50 uppercase">FAQs</p>
           <h2 data-reveal className="mt-5 text-4xl leading-tight font-semibold tracking-tight text-ink md:text-5xl">
             You have questions.
             <br />
             We have answers.
           </h2>
         </div>
-        <div className="mx-auto mt-12 max-w-3xl space-y-3">
+        <div className="mx-auto mt-12 max-w-3xl border-t border-[#e7e0d9]">
           <Faq q="What do I need to start selling?">
             A Telegram account. Open Orca, pick your currency, then choose where money goes: your Solana wallet, a new wallet Orca makes for you, or (in Nigeria) your bank account.
           </Faq>
@@ -360,7 +360,7 @@ function PayCard({ currency, amount, note, tone, className }: { currency: Curren
   const orange = tone === "orange";
   return (
     <div
-      className={`relative flex h-64 w-40 shrink-0 flex-col rounded-3xl p-4 text-left shadow-2xl md:h-80 md:w-52 ${className ?? ""}`}
+      className={`relative flex h-64 w-40 shrink-0 flex-col rounded-lg p-4 text-left shadow-lg md:h-80 md:w-52 ${className ?? ""}`}
       style={{ background: orange ? "var(--gradient-orange)" : "linear-gradient(160deg,#18264f 0%,#0a1230 100%)" }}
     >
       <div className="flex items-center justify-between">
@@ -371,7 +371,7 @@ function PayCard({ currency, amount, note, tone, className }: { currency: Curren
           {CURRENCIES[currency].flag} {currency}
         </span>
       </div>
-      <div className="mt-4 flex flex-1 items-center justify-center rounded-2xl bg-white p-3">
+      <div className="mt-4 flex flex-1 items-center justify-center rounded-md bg-white p-3">
         <QrCode className="size-full text-ink" strokeWidth={1.1} />
       </div>
       <p className="mt-3 font-mono text-lg font-semibold text-white">{amount}</p>
@@ -404,7 +404,7 @@ function Globe() {
   ];
   return (
     <div data-reveal="scale" className="relative mt-20 size-[260px] md:size-[400px]" aria-hidden="true">
-      <div className="absolute inset-0 rounded-full shadow-[0_0_80px_10px_rgb(255_255_255/0.12),inset_0_0_60px_rgb(255_255_255/0.08)] ring-2 ring-white/70" />
+      <div className="absolute inset-0 rounded-full ring-1 ring-white/40" />
       <div
         className="orca-spin absolute inset-3 rounded-full opacity-40"
         style={{
@@ -419,7 +419,7 @@ function Globe() {
           {t}
         </span>
       ))}
-      <span className="absolute top-1/2 left-1/2 flex size-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-primary shadow-[0_0_40px_rgb(242_101_42/0.7)]">
+      <span className="absolute top-1/2 left-1/2 flex size-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-primary">
         <LogoMark className="size-6" color="#ffffff" />
       </span>
       <span className="absolute -right-6 bottom-10 rotate-12 font-mono text-xs text-primary">USDC lands here ↖</span>
@@ -432,9 +432,9 @@ function Globe() {
 
 function Promise({ icon, big, label, d = 0 }: { icon: React.ReactNode; big: string; label: string; d?: number }) {
   return (
-    <div data-reveal style={{ "--d": `${d}ms` } as React.CSSProperties} className="rounded-[1.5rem] bg-white/10 p-6 text-white">
-      <span className="flex size-10 items-center justify-center rounded-full bg-white text-ink">{icon}</span>
-      <p className="mt-8 text-5xl font-semibold tracking-tight">{big}</p>
+    <div data-reveal style={{ "--d": `${d}ms` } as React.CSSProperties} className="p-6 text-white md:p-8">
+      <span className="text-white/40">{icon}</span>
+      <p className="mt-6 text-5xl font-semibold tracking-tight">{big}</p>
       <p className="mt-1 text-sm text-white/70">{label}</p>
     </div>
   );
@@ -442,20 +442,18 @@ function Promise({ icon, big, label, d = 0 }: { icon: React.ReactNode; big: stri
 
 function UseCase({ who, icon, children, d = 0 }: { who: string; icon: string; children: React.ReactNode; d?: number }) {
   return (
-    <div data-reveal style={{ "--d": `${d}ms` } as React.CSSProperties} className="rounded-3xl bg-white p-5 text-ink transition-transform hover:-translate-y-1">
-      <div className="flex items-center gap-3">
-        <span className="flex size-10 items-center justify-center rounded-full bg-[#f2f2f2] text-lg">{icon}</span>
-        <p className="text-sm font-semibold">{who}</p>
-      </div>
-      <p className="mt-3 text-sm text-ink/70">{children}</p>
+    <div data-reveal style={{ "--d": `${d}ms` } as React.CSSProperties} className="bg-ink p-6 text-white md:p-8">
+      <p className="font-mono text-xs text-primary">{icon}</p>
+      <p className="mt-3 font-semibold">{who}</p>
+      <p className="mt-2 text-sm leading-relaxed text-white/60">{children}</p>
     </div>
   );
 }
 
 function Faq({ q, children }: { q: string; children: React.ReactNode }) {
   return (
-    <details data-reveal className="group rounded-2xl border border-[#eee6df] bg-white px-5 open:bg-[#fffaf6]">
-      <summary className="focus-ring flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-2xl text-sm font-medium text-ink">
+    <details data-reveal className="group border-b border-[#e7e0d9]">
+      <summary className="focus-ring flex min-h-16 cursor-pointer list-none items-center gap-3 font-medium text-ink">
         <span className="flex-1">{q}</span>
         <Plus className="size-4 text-ink/40 transition-transform group-open:rotate-45" />
       </summary>

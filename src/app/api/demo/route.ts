@@ -36,7 +36,7 @@ export async function POST(req: Request) {
           createdAt: Date.now(),
         });
   try {
-    const inv = await createInvoice(merchant, amount, "Demo: coffee ☕");
+    const inv = await createInvoice(merchant, amount, "Jollof rice and chicken");
     return NextResponse.json({ id: inv.id });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 502 });

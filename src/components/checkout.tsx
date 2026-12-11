@@ -214,7 +214,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
 
       <div className="container-page grid flex-1 gap-6 pb-12 lg:grid-cols-[1fr_420px]">
         {/* ------------------------------------------------ amount + token */}
-        <section className="glass rounded-4xl p-6 md:p-8">
+        <section className="glass rounded-lg p-6 md:p-8">
           <p className="text-sm text-muted-foreground">Pay {inv.merchantName}</p>
           <p className="mt-1 font-mono text-5xl font-semibold tracking-tight tabular-nums md:text-6xl">{formatFiat(inv.fiat, inv.currency)}</p>
           {inv.note && <p className="mt-2 text-base">{inv.note}</p>}
@@ -226,14 +226,14 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
           {inv.status === "paid" && inv.paid ? (
             <Paid inv={inv} />
           ) : inv.status !== "pending" ? (
-            <div className="mt-8 rounded-3xl bg-warning-soft p-6 text-warning">
+            <div className="mt-8 rounded-lg bg-warning-soft p-6 text-warning">
               <p className="text-lg font-semibold">{inv.status === "expired" ? "This payment request has expired" : "This payment request was cancelled"}</p>
               <p className="mt-1 text-sm">Ask {inv.merchantName} for a new one.</p>
             </div>
           ) : (
             <>
               {inv.bankTransfer && (
-                <div className="mt-8 grid grid-cols-2 gap-1 rounded-full bg-card p-1" role="tablist" aria-label="Payment method">
+                <div className="mt-8 grid grid-cols-2 gap-1 rounded-md bg-card p-1" role="tablist" aria-label="Payment method">
                   <MethodTab active={method === "token"} onClick={() => setMethod("token")} icon={<Coins className="size-4" />}>
                     Any token
                   </MethodTab>
@@ -249,7 +249,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
               <h2 className="mt-8 text-sm font-medium">Pay with</h2>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Chip active={mint === AUTO} onClick={() => choose(AUTO)}>
-                  ✨ Best token in my wallet
+                  Best token in my wallet
                 </Chip>
                 {POPULAR_TOKENS.map((t) => (
                   <Chip key={t.mint} active={mint === t.mint} onClick={() => choose(t.mint)}>
@@ -268,7 +268,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
                   value={custom}
                   onChange={(e) => setCustom(e.target.value)}
                   placeholder="Or paste any Solana token address"
-                  className="focus-ring min-h-11 flex-1 rounded-full border border-border bg-panel px-4 font-mono text-sm"
+                  className="focus-ring min-h-11 flex-1 rounded-md border border-border bg-panel px-4 font-mono text-sm"
                   aria-label="Token mint address"
                 />
                 <Button type="submit" variant="ghost" className="border border-border" disabled={!isBase58Address(custom.trim())}>
@@ -279,7 +279,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
               {account && holdings && (
                 <div className="mt-6">
                   <h3 className="text-sm font-medium">In your wallet</h3>
-                  <ul className="mt-2 divide-y divide-border overflow-hidden rounded-3xl bg-panel">
+                  <ul className="mt-2 divide-y divide-border overflow-hidden rounded-lg bg-panel">
                     {holdings.length === 0 && <li className="p-4 text-sm text-muted-foreground">No tokens found.</li>}
                     {holdings.slice(0, 8).map((h) => (
                       <li key={h.mint}>
@@ -311,7 +311,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
         </section>
 
         {/* ------------------------------------------------------- pay */}
-        <aside className="glass flex flex-col rounded-4xl p-6 md:p-8">
+        <aside className="glass flex flex-col rounded-lg p-6 md:p-8">
           {pending && method === "bank" ? (
             <>
               <div className="flex items-center justify-between">
@@ -332,10 +332,10 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
                   <p className="text-sm font-medium">On your phone?</p>
                   <p className="mt-1 text-xs text-muted-foreground">Open this checkout in your wallet app, then tap Pay.</p>
                   <div className="mt-3 grid grid-cols-2 gap-2">
-                    <a href={walletBrowse("phantom", baseUrl, inv.id)} className="focus-ring inline-flex min-h-11 items-center justify-center rounded-full bg-[#ab9ff2] px-4 text-sm font-semibold text-[#1c1c3a]">
+                    <a href={walletBrowse("phantom", baseUrl, inv.id)} className="focus-ring inline-flex min-h-11 items-center justify-center rounded-md bg-[#ab9ff2] px-4 text-sm font-semibold text-[#1c1c3a]">
                       Open in Phantom
                     </a>
-                    <a href={walletBrowse("solflare", baseUrl, inv.id)} className="focus-ring inline-flex min-h-11 items-center justify-center rounded-full bg-[#fc7227] px-4 text-sm font-semibold text-white">
+                    <a href={walletBrowse("solflare", baseUrl, inv.id)} className="focus-ring inline-flex min-h-11 items-center justify-center rounded-md bg-[#fc7227] px-4 text-sm font-semibold text-white">
                       Open in Solflare
                     </a>
                   </div>
@@ -347,7 +347,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
                   {mm}:{ss}
                 </span>
               </div>
-              <div className="mt-4 flex aspect-square items-center justify-center rounded-3xl bg-white p-4">
+              <div className="mt-4 flex aspect-square items-center justify-center rounded-lg bg-white p-4">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {qr ? <img src={qr} alt="Solana Pay QR code" className={cn("size-full", blocked && "opacity-20")} /> : <Loader2 className="size-6 animate-spin" />}
               </div>
@@ -355,7 +355,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
 
               <a
                 href={payUrl}
-                className="focus-ring mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border px-6 text-[15px] font-medium hover:bg-card md:hidden"
+                className="focus-ring mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-border px-6 text-[15px] font-medium hover:bg-card md:hidden"
               >
                 <Smartphone className="size-4" /> Open in wallet app
               </a>
@@ -389,7 +389,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
                   {account && <p className="mt-2 truncate text-center font-mono text-xs text-muted-foreground">{account}</p>}
                 </div>
               )}
-              {payErr && <p className="mt-3 rounded-2xl bg-warning-soft p-3 text-sm text-warning">{payErr}</p>}
+              {payErr && <p className="mt-3 rounded-md bg-warning-soft p-3 text-sm text-warning">{payErr}</p>}
 
               <ul className="mt-6 space-y-2 text-sm text-muted-foreground">
                 <li className="flex gap-2">
@@ -426,7 +426,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "focus-ring min-h-9 rounded-full border px-4 text-sm font-medium transition-colors",
+        "focus-ring min-h-9 rounded-md border px-4 text-sm font-medium transition-colors",
         active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-panel hover:bg-card",
       )}
     >
@@ -444,17 +444,17 @@ function TokenIcon({ src, symbol }: { src: string | null; symbol: string }) {
 function QuotePanel({ mint, quote, err, loading }: { mint: string; quote: Quote | null; err: string | null; loading: boolean }) {
   if (mint === AUTO)
     return (
-      <div className="mt-6 rounded-3xl bg-panel p-5 text-sm text-muted-foreground">
+      <div className="mt-6 rounded-lg bg-panel p-5 text-sm text-muted-foreground">
         Scan the code and your wallet will be offered the <span className="text-foreground">best token you hold</span>: USDC if you have enough, otherwise the most
         liquid token that covers the amount. You see the exact amount in your wallet before approving.
       </div>
     );
-  if (loading && !quote) return <div className="mt-6 flex items-center gap-2 rounded-3xl bg-panel p-5 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Getting a live quote…</div>;
-  if (err) return <div className="mt-6 rounded-3xl bg-warning-soft p-5 text-sm text-warning">{err}</div>;
+  if (loading && !quote) return <div className="mt-6 flex items-center gap-2 rounded-lg bg-panel p-5 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Getting a live quote…</div>;
+  if (err) return <div className="mt-6 rounded-lg bg-warning-soft p-5 text-sm text-warning">{err}</div>;
   if (!quote) return null;
   const v = quote.verdict;
   return (
-    <div className="mt-6 rounded-3xl bg-panel p-5">
+    <div className="mt-6 rounded-lg bg-panel p-5">
       <div className="flex items-center gap-3">
         <TokenIcon src={quote.image} symbol={quote.symbol} />
         <div className="flex-1">
@@ -477,7 +477,7 @@ function QuotePanel({ mint, quote, err, loading }: { mint: string; quote: Quote 
       </dl>
       <div
         className={cn(
-          "mt-4 flex gap-2 rounded-2xl p-3 text-sm",
+          "mt-4 flex gap-2 rounded-md p-3 text-sm",
           v.level === "ok" && "bg-success-soft text-success",
           v.level === "warn" && "bg-warning-soft text-warning",
           v.level === "block" && "bg-red-50 text-red-700",
@@ -506,7 +506,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 function Paid({ inv }: { inv: Invoice }) {
   const p = inv.paid!;
   return (
-    <div className="mt-8 rounded-3xl bg-success-soft p-6">
+    <div className="mt-8 rounded-lg bg-success-soft p-6">
       <CheckCircle2 className="size-10 text-success" />
       <p className="mt-3 text-2xl font-semibold">Paid</p>
       <p className="mt-1 text-sm">
@@ -544,7 +544,7 @@ function MethodTab({ active, onClick, icon, children }: { active: boolean; onCli
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={cn("focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors", active ? "bg-panel shadow-sm" : "text-muted-foreground hover:text-foreground")}
+      className={cn("focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded text-sm font-medium transition-colors", active ? "bg-panel shadow-sm" : "text-muted-foreground hover:text-foreground")}
     >
       {icon}
       {children}
@@ -567,7 +567,7 @@ function CopyRow({ label, value, mono = true }: { label: string; value: string; 
       <button
         type="button"
         onClick={() => navigator.clipboard?.writeText(value.replace(/[₦,]/g, "")).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}
-        className="focus-ring inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-border px-3 text-xs font-medium hover:bg-card"
+        className="focus-ring inline-flex min-h-9 shrink-0 items-center gap-1 rounded-md border border-border px-3 text-xs font-medium hover:bg-card"
       >
         <Copy className="size-3.5" /> {copied ? "Copied" : "Copy"}
       </button>
@@ -579,7 +579,7 @@ function BankPanel({ inv, busy, err, onStart }: { inv: Invoice; busy: boolean; e
   const b = inv.bank;
   if (!b || b.status === "ERROR")
     return (
-      <div className="mt-6 rounded-3xl bg-panel p-5">
+      <div className="mt-6 rounded-lg bg-panel p-5">
         <p className="text-sm text-muted-foreground">
           Pay {formatFiat(inv.fiat, inv.currency)} from any Nigerian bank app. You&apos;ll get an account number just for this payment.
         </p>
@@ -594,18 +594,18 @@ function BankPanel({ inv, busy, err, onStart }: { inv: Invoice; busy: boolean; e
             </>
           )}
         </Button>
-        {(err || b?.status === "ERROR") && <p className="mt-3 rounded-2xl bg-warning-soft p-3 text-sm text-warning">{err ?? "That transfer failed. Get a new account number."}</p>}
+        {(err || b?.status === "ERROR") && <p className="mt-3 rounded-md bg-warning-soft p-3 text-sm text-warning">{err ?? "That transfer failed. Get a new account number."}</p>}
       </div>
     );
   return (
-    <div className="mt-6 rounded-3xl bg-panel p-5">
+    <div className="mt-6 rounded-lg bg-panel p-5">
       <CopyRow label="Amount to send (exactly)" value={formatFiat(b.fiat, "NGN")} />
       <CopyRow label="Account number" value={b.accountNumber} />
       <CopyRow label="Bank" value={b.bankName} mono={false} />
       <CopyRow label="Account name" value={b.accountName} mono={false} />
       <p
         className={cn(
-          "mt-4 flex items-center gap-2 rounded-2xl p-3 text-sm",
+          "mt-4 flex items-center gap-2 rounded-md p-3 text-sm",
           b.status === "PROCESSING" ? "bg-success-soft text-success" : "bg-accent-soft text-primary",
         )}
       >

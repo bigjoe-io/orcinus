@@ -221,7 +221,7 @@ export default async function Home() {
         <p className="mx-auto mt-4 max-w-xl text-ink/70">
           Orcinus never holds funds. The customer&apos;s wallet swaps and pays you directly, in a single transaction you can check on Solscan.
         </p>
-        <div className="mt-12 grid gap-3 overflow-hidden rounded-[2rem] p-3 text-left md:grid-cols-4" style={{ background: "var(--gradient-orange)" }}>
+        <div className="mt-12 grid gap-3 overflow-hidden rounded-[2rem] bg-ink p-3 text-left md:grid-cols-4">
           <Promise icon={<Globe2 className="size-5" />} big="7" label="currencies to price in" />
           <Promise icon={<Sparkles className="size-5" />} big="Any" label="liquid SPL token accepted" />
           <Promise icon={<Zap className="size-5" />} big="1" label="transaction: swap + pay" />
@@ -230,11 +230,11 @@ export default async function Home() {
       </section>
 
       {/* ------------------------------------------- orange: who it's for */}
-      <section className="text-white" style={{ background: "var(--gradient-orange)" }}>
+      <section className="bg-ink text-white">
         <div className="container-page py-20 text-center md:py-28">
-          <span className="rounded-full bg-white/20 px-3 py-1 text-[11px] font-medium">Made for</span>
+          <span className="rounded-full bg-white px-3 py-1 text-[11px] font-medium text-ink">Made for</span>
           <h2 className="mt-5 text-4xl font-semibold tracking-tight md:text-5xl">Every kind of counter</h2>
-          <p className="mx-auto mt-4 max-w-lg text-white/80">A few ways sellers can use Orcinus.</p>
+          <p className="mx-auto mt-4 max-w-lg text-white/70">A few ways sellers can use Orcinus.</p>
           <div className="mt-12 grid gap-4 text-left md:grid-cols-3">
             <UseCase who="Food vendor · Lagos" icon="🍛">
               Prices in naira. Customers pay with SOL or BONK. Every sale is paid into a Nigerian bank account in naira, automatically.
@@ -299,15 +299,15 @@ export default async function Home() {
 
       {/* ------------------------------------------------- CTA + footer */}
       <section className="px-2 md:px-3">
-        <div className="overflow-hidden rounded-t-[2rem] md:rounded-t-[2.5rem]" style={{ background: "var(--gradient-orange)" }}>
+        <div className="overflow-hidden rounded-t-[2rem] bg-ink md:rounded-t-[2.5rem]">
           <div className="container-page flex flex-col items-center py-16 text-center text-white md:py-24">
             <h2 className="text-4xl font-semibold tracking-tight md:text-6xl">Start selling with Orca</h2>
-            <p className="mt-4 max-w-md text-white/85">Setup takes a minute. No sign-up form, and no Orcinus fees during the beta.</p>
+            <p className="mt-4 max-w-md text-white/70">Setup takes a minute. No sign-up form, and no Orcinus fees during the beta.</p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <ButtonLink href={bot} variant="inverse" className="bg-white text-ink hover:bg-white/90">
                 Open Orca on Telegram <ArrowRight className="size-4" />
               </ButtonLink>
-              {demo && <DemoButton className="border border-white/50 text-white hover:bg-white/10" />}
+              {demo && <DemoButton className="border border-white/40 text-white hover:bg-white/10" />}
             </div>
           </div>
         </div>
@@ -415,19 +415,19 @@ function Globe() {
 
 function Promise({ icon, big, label }: { icon: React.ReactNode; big: string; label: string }) {
   return (
-    <div className="rounded-[1.5rem] bg-white/15 p-6 text-white backdrop-blur">
-      <span className="flex size-10 items-center justify-center rounded-full bg-white/20">{icon}</span>
+    <div className="rounded-[1.5rem] bg-white/10 p-6 text-white">
+      <span className="flex size-10 items-center justify-center rounded-full bg-white text-ink">{icon}</span>
       <p className="mt-8 text-5xl font-semibold tracking-tight">{big}</p>
-      <p className="mt-1 text-sm text-white/85">{label}</p>
+      <p className="mt-1 text-sm text-white/70">{label}</p>
     </div>
   );
 }
 
 function UseCase({ who, icon, children }: { who: string; icon: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-3xl bg-white p-5 text-ink shadow-lg">
+    <div className="rounded-3xl bg-white p-5 text-ink">
       <div className="flex items-center gap-3">
-        <span className="flex size-10 items-center justify-center rounded-full bg-peach text-lg">{icon}</span>
+        <span className="flex size-10 items-center justify-center rounded-full bg-[#f2f2f2] text-lg">{icon}</span>
         <p className="text-sm font-semibold">{who}</p>
       </div>
       <p className="mt-3 text-sm text-ink/70">{children}</p>

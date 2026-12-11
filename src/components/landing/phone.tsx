@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 export function PhoneFrame({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className={cn("relative w-[300px] rounded-[3rem] bg-ink p-2.5 shadow-[0_40px_80px_-30px_rgb(10_18_48/0.55)]", className)}>
-      <div className="relative h-[600px] overflow-hidden rounded-[2.4rem] bg-white">
+      <div className="relative isolate h-[600px] overflow-hidden rounded-[2.4rem] bg-white [clip-path:inset(0_round_2.4rem)]">
         <div className="absolute top-2.5 left-1/2 z-20 h-6 w-24 -translate-x-1/2 rounded-full bg-ink" aria-hidden="true" />
         {children}
       </div>
@@ -46,7 +46,7 @@ export async function TelegramChat({ amount = "₦15,000", note = "jollof rice",
   const qr = await QRCode.toString("https://t.me/OrcinusPayBot", { type: "svg", margin: 0, color: { dark: "#0b0f1a", light: "#ffffff" } });
   return (
     <div className="flex h-full flex-col bg-[#efe3d6]">
-      <div className="z-10 flex items-center gap-2 bg-white/90 px-3 pt-10 pb-2.5 backdrop-blur">
+      <div className="z-10 flex items-center gap-2 rounded-t-[2.4rem] bg-white px-3 pt-10 pb-2.5">
         <ChevronLeft className="size-5 text-[#2f8ae0]" />
         <span className="flex size-8 items-center justify-center rounded-full bg-peach">
           <LogoMark className="size-5" />

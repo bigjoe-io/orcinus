@@ -9,7 +9,7 @@ const lastCheck = (g.__lastCheck ??= new Map());
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/invoices/[id]">) {
   const { id } = await ctx.params;
-  let inv = store.invoice(id);
+  let inv = await store.invoice(id);
   if (!inv) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (inv.status === "pending" && Date.now() - (lastCheck.get(id) ?? 0) > 3_000) {
     lastCheck.set(id, Date.now());

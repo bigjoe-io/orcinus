@@ -24,7 +24,7 @@ export function OPTIONS() {
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/pay/[id]">) {
   const { id } = await ctx.params;
-  const inv = store.invoice(id);
+  const inv = await store.invoice(id);
   return NextResponse.json(
     { label: inv ? `${inv.merchantName} · Orcinus` : "Orcinus", icon: `${config.PUBLIC_URL}/logo.png` },
     { headers: cors },
@@ -33,7 +33,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pay/[id]">) {
 
 export async function POST(req: Request, ctx: RouteContext<"/api/pay/[id]">) {
   const { id } = await ctx.params;
-  const inv = store.invoice(id);
+  const inv = await store.invoice(id);
   if (!inv) return NextResponse.json({ message: "Invoice not found" }, { status: 404, headers: cors });
 
   const body = (await req.json().catch(() => ({}))) as { account?: string };

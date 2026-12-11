@@ -1,7 +1,7 @@
 import "server-only";
 import { PublicKey } from "@solana/web3.js";
 import { fiatPerUsdc, tokenMarket, tokenMarkets, type TokenMarket } from "./coingecko";
-import { config } from "./config";
+import { config, pajEnabled } from "./config";
 import { CURRENCIES, type Currency } from "./currencies";
 import { JupiterError, maxInUnits, quoteForUsdc, routeLabels, swapInstructions, type JupQuote } from "./jupiter";
 import { paj } from "./paj";
@@ -37,7 +37,7 @@ export async function createInvoice(m: Merchant, fiat: number, note: string | nu
   if (m.settle.type === "bank" && usdc < 1) throw new Error(`Bank payouts start at 1 USDC (about ₦${Math.ceil(rate)}).`);
 
   const now = Date.now();
-  return store.saveInvoice({
+  return await store.saveInvoice({
     id: newId("inv"),
     merchantId: m.id,
     merchantName: m.name,
@@ -72,12 +72,79 @@ export function publicInvoice(i: Invoice) {
     createdAt: i.createdAt,
     expiresAt: i.expiresAt,
     paid: i.paid ?? null,
+    bankTransfer: bankTransferAvailable(i),
+    bank: i.bank
+      ? {
+          accountNumber: i.bank.accountNumber,
+          accountName: i.bank.accountName,
+          bankName: i.bank.bankName,
+          fiat: i.bank.fiat,
+          usdc: i.bank.usdc,
+          status: i.bank.status,
+        }
+      : null,
   };
+}
+
+/** Naira bank transfer (PAJ on-ramp) is offered for NGN charges when PAJ is set up. */
+export const bankTransferAvailable = (i: Invoice) => pajEnabled() && i.currency === "NGN";
+
+/**
+ * Bank-transfer checkout: ask PAJ for an account the customer pays the naira
+ * price into. PAJ buys USDC with it and sends it to the merchant's address.
+ * Reuses the order if one was already made for this invoice.
+ */
+export async function startBankTransfer(inv: Invoice): Promise<Invoice> {
+  if (inv.status !== "pending") throw new PayError(`This payment request is ${inv.status}`);
+  if (Date.now() > inv.expiresAt) throw new PayError("This payment request has expired. Ask for a new one.");
+  if (!bankTransferAvailable(inv)) throw new PayError("Bank transfer isn't available for this payment");
+  if (inv.bank && inv.bank.status !== "ERROR") return inv;
+  const tx = await paj.createOnramp({ fiat: inv.fiat, recipient: inv.settleTo, reference: inv.id });
+  const bank = {
+    pajId: tx.id,
+    accountNumber: tx.accountNumber,
+    accountName: tx.accountName,
+    bankName: tx.bank,
+    fiat: tx.fiatAmount ?? inv.fiat,
+    usdc: tx.amount,
+    rate: tx.rate,
+    status: tx.status ?? "INIT",
+    createdAt: Date.now(),
+  } satisfies NonNullable<Invoice["bank"]>;
+  return (await store.updateInvoice(inv.id, { bank })) ?? { ...inv, bank };
+}
+
+/** Checks the PAJ order behind a bank-transfer checkout. */
+async function detectBankPayment(inv: Invoice): Promise<Invoice> {
+  if (!inv.bank) return inv;
+  const tx = await paj.transaction(inv.bank.pajId).catch(() => null);
+  if (!tx) return inv;
+  if (tx.status === "COMPLETED" || tx.status === "PAID") {
+    return (
+      (await store.updateInvoice(inv.id, {
+        status: "paid",
+        bank: { ...inv.bank, status: tx.status, usdc: tx.amount ?? inv.bank.usdc },
+        paid: {
+          method: "bank",
+          signature: tx.signature ?? `paj:${tx.id}`,
+          payer: null,
+          mint: null,
+          symbol: "NGN (bank transfer)",
+          amountIn: tx.fiatAmount ?? inv.bank.fiat,
+          usdcReceived: tx.amount ?? inv.bank.usdc,
+          at: Date.now(),
+        },
+      })) ?? inv
+    );
+  }
+  if (tx.status !== inv.bank.status) return (await store.updateInvoice(inv.id, { bank: { ...inv.bank, status: tx.status } })) ?? inv;
+  return inv;
 }
 export type PublicInvoice = ReturnType<typeof publicInvoice>;
 
-export function refreshExpiry(i: Invoice) {
-  if (i.status === "pending" && Date.now() > i.expiresAt) return store.updateInvoice(i.id, { status: "expired" }) ?? i;
+export async function refreshExpiry(i: Invoice): Promise<Invoice> {
+  const bankInFlight = i.bank && (i.bank.status === "PROCESSING" || i.bank.status === "PAID");
+  if (i.status === "pending" && !bankInFlight && Date.now() > i.expiresAt) return await store.updateInvoice(i.id, { status: "expired" }) ?? i;
   return i;
 }
 
@@ -278,7 +345,7 @@ export async function buildPayment(inv: Invoice, account: string, mint: string |
     const ix = await swapInstructions(q.quote!, account, usdcAccountOf(inv.settleTo).toBase58());
     transaction = await buildSwapTransfer(account, inv.settleTo, inv.id, ix);
   }
-  store.updateInvoice(inv.id, { attempt: { account, mint: q.mint, symbol: q.symbol, inAmount: q.amountIn, at: Date.now() } });
+  await store.updateInvoice(inv.id, { attempt: { account, mint: q.mint, symbol: q.symbol, inAmount: q.amountIn, at: Date.now() } });
   const sym = CURRENCIES[inv.currency].symbol;
   return {
     transaction,
@@ -300,6 +367,10 @@ const seen = (g.__seenSigs ??= new Set());
  */
 export async function detectPayment(inv: Invoice): Promise<Invoice> {
   if (inv.status === "paid" || inv.status === "cancelled") return inv;
+  if (inv.bank) {
+    inv = await detectBankPayment(inv);
+    if (inv.status === "paid") return inv;
+  }
   const ata = usdcAccountOf(inv.settleTo);
   const sigs = await connection.getSignaturesForAddress(ata, { limit: 25 }, "confirmed").catch(() => []);
   const memo = memoText(inv.id);
@@ -347,9 +418,9 @@ export async function detectPayment(inv: Invoice): Promise<Invoice> {
     }
     const symbol = mint ? (inv.attempt?.mint === mint ? inv.attempt.symbol : symbolOf(mint, await tokenMarket(mint).catch(() => null))) : null;
     return (
-      store.updateInvoice(inv.id, {
+      await store.updateInvoice(inv.id, {
         status: "paid",
-        paid: { signature: s.signature, payer, mint, symbol, amountIn, usdcReceived: Number(received) / 1e6, at: (s.blockTime ?? Date.now() / 1000) * 1000 },
+        paid: { method: "token", signature: s.signature, payer, mint, symbol, amountIn, usdcReceived: Number(received) / 1e6, at: (s.blockTime ?? Date.now() / 1000) * 1000 },
       }) ?? inv
     );
   }

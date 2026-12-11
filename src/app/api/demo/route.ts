@@ -23,10 +23,11 @@ export async function POST(req: Request) {
   const defaults = { NGN: 500, EUR: 0.5, GBP: 0.5, CAD: 1, AUD: 1, MYR: 2, PHP: 30 } as const;
   const amount = Math.min(Number(body.amount) || defaults[currency], currency === "NGN" ? 20_000 : 20);
 
+  const existing = await store.merchant("demo");
   const merchant =
-    store.merchant("demo")?.currency === currency
-      ? store.merchant("demo")!
-      : store.saveMerchant({
+    existing?.currency === currency && existing.settle?.address === config.DEMO_MERCHANT_ADDRESS
+      ? existing
+      : await store.saveMerchant({
           id: "demo",
           chatId: null,
           name: "Orcinus Demo Café",

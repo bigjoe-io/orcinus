@@ -1,7 +1,7 @@
 "use client";
 
 import { VersionedTransaction } from "@solana/web3.js";
-import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, ShieldCheck, ShieldX, Smartphone, Wallet } from "lucide-react";
+import { AlertTriangle, Building2, CheckCircle2, Coins, Copy, ExternalLink, Loader2, ShieldCheck, ShieldX, Smartphone, Wallet } from "lucide-react";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -23,7 +23,9 @@ type Invoice = {
   settleType: "wallet" | "bank";
   status: "pending" | "paid" | "expired" | "cancelled";
   expiresAt: number;
-  paid: { signature: string; symbol: string | null; amountIn: number | null; usdcReceived: number; at: number } | null;
+  paid: { method?: "token" | "bank"; signature: string; symbol: string | null; amountIn: number | null; usdcReceived: number; at: number } | null;
+  bankTransfer: boolean;
+  bank: { accountNumber: string; accountName: string; bankName: string; fiat: number; usdc: number; status: string } | null;
 };
 
 type Quote = {
@@ -86,6 +88,9 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
   const [payErr, setPayErr] = useState<string | null>(null);
   const hasProvider = useSyncExternalStore(noopSubscribe, () => Boolean(getProvider()), () => false);
   const [now, setNow] = useState(() => Date.now());
+  const [method, setMethod] = useState<"token" | "bank">(initial.bank ? "bank" : "token");
+  const [bankBusy, setBankBusy] = useState(false);
+  const [bankErr, setBankErr] = useState<string | null>(null);
 
   const pending = inv.status === "pending";
   const payUrl = useMemo(
@@ -134,6 +139,16 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
       clearInterval(t);
     };
   }, [mint, inv.id, pending]);
+
+  const startBank = useCallback(async () => {
+    setBankBusy(true);
+    setBankErr(null);
+    const r = await fetch(`/api/invoices/${inv.id}/bank`, { method: "POST" }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (r?.ok) setInv(j);
+    else setBankErr(j.error ?? "Couldn't get an account number. Try again.");
+    setBankBusy(false);
+  }, [inv.id]);
 
   const connect = useCallback(async () => {
     const p = getProvider();
@@ -217,6 +232,20 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
             </div>
           ) : (
             <>
+              {inv.bankTransfer && (
+                <div className="mt-8 grid grid-cols-2 gap-1 rounded-full bg-card p-1" role="tablist" aria-label="Payment method">
+                  <MethodTab active={method === "token"} onClick={() => setMethod("token")} icon={<Coins className="size-4" />}>
+                    Any token
+                  </MethodTab>
+                  <MethodTab active={method === "bank"} onClick={() => setMethod("bank")} icon={<Building2 className="size-4" />}>
+                    Bank transfer
+                  </MethodTab>
+                </div>
+              )}
+              {method === "bank" ? (
+                <BankPanel inv={inv} busy={bankBusy} err={bankErr} onStart={startBank} />
+              ) : (
+              <>
               <h2 className="mt-8 text-sm font-medium">Pay with</h2>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Chip active={mint === AUTO} onClick={() => choose(AUTO)}>
@@ -275,16 +304,45 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
               )}
 
               <QuotePanel mint={mint} quote={shown} err={quoteErr} loading={quoting} />
+              </>
+              )}
             </>
           )}
         </section>
 
         {/* ------------------------------------------------------- pay */}
         <aside className="glass flex flex-col rounded-4xl p-6 md:p-8">
-          {pending ? (
+          {pending && method === "bank" ? (
             <>
               <div className="flex items-center justify-between">
-                <h2 className="font-semibold">Scan to pay with {selectedLabel}</h2>
+                <h2 className="font-semibold">Pay by bank transfer</h2>
+                <span className="font-mono text-sm tabular-nums text-muted-foreground">{mm}:{ss}</span>
+              </div>
+              <ol className="mt-4 space-y-3 text-sm text-muted-foreground">
+                <li className="flex gap-3"><Step n={1} />Tap <span className="text-foreground">Get account number</span>.</li>
+                <li className="flex gap-3"><Step n={2} />Send exactly {formatFiat(inv.fiat, inv.currency)} from any Nigerian bank app: OPay, Moniepoint, Kuda, GTBank…</li>
+                <li className="flex gap-3"><Step n={3} />This page turns green when it lands. {inv.merchantName} receives USDC{inv.settleType === "bank" ? ", paid out to their bank" : ""}.</li>
+              </ol>
+              <p className="mt-6 text-xs text-muted-foreground">Bank transfers are handled by PAJ Cash. The account number is for this payment only.</p>
+            </>
+          ) : pending ? (
+            <>
+              {!hasProvider && (
+                <div className="mb-6 md:hidden">
+                  <p className="text-sm font-medium">On your phone?</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Open this checkout in your wallet app, then tap Pay.</p>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <a href={walletBrowse("phantom", baseUrl, inv.id)} className="focus-ring inline-flex min-h-11 items-center justify-center rounded-full bg-[#ab9ff2] px-4 text-sm font-semibold text-[#1c1c3a]">
+                      Open in Phantom
+                    </a>
+                    <a href={walletBrowse("solflare", baseUrl, inv.id)} className="focus-ring inline-flex min-h-11 items-center justify-center rounded-full bg-[#fc7227] px-4 text-sm font-semibold text-white">
+                      Open in Solflare
+                    </a>
+                  </div>
+                </div>
+              )}
+              <div className="flex items-center justify-between">
+                <h2 className="font-semibold">Scan with your wallet to pay with {selectedLabel}</h2>
                 <span className="font-mono text-sm tabular-nums text-muted-foreground" aria-label="Time left">
                   {mm}:{ss}
                 </span>
@@ -293,7 +351,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {qr ? <img src={qr} alt="Solana Pay QR code" className={cn("size-full", blocked && "opacity-20")} /> : <Loader2 className="size-6 animate-spin" />}
               </div>
-              <p className="mt-3 text-center text-xs text-muted-foreground">Phantom, Solflare or Backpack: scan with the wallet&apos;s camera.</p>
+              <p className="mt-3 text-center text-xs text-muted-foreground">Open Phantom, Solflare or Backpack and scan with the wallet&apos;s own scanner.</p>
 
               <a
                 href={payUrl}
@@ -452,7 +510,11 @@ function Paid({ inv }: { inv: Invoice }) {
       <CheckCircle2 className="size-10 text-success" />
       <p className="mt-3 text-2xl font-semibold">Paid</p>
       <p className="mt-1 text-sm">
-        {p.symbol && p.amountIn ? (
+        {p.method === "bank" ? (
+          <>
+            You paid <span className="font-mono tabular-nums">{formatFiat(p.amountIn ?? inv.fiat, "NGN")}</span> by bank transfer.{" "}
+          </>
+        ) : p.symbol && p.amountIn ? (
           <>
             You paid <span className="font-mono tabular-nums">{formatToken(p.amountIn)} {p.symbol}</span>.{" "}
           </>
@@ -460,10 +522,99 @@ function Paid({ inv }: { inv: Invoice }) {
         {inv.merchantName} received <span className="font-mono tabular-nums">{p.usdcReceived.toFixed(2)} USDC</span>
         {inv.settleType === "bank" ? ", on its way to their bank in naira" : ""}.
       </p>
-      <a href={`https://solscan.io/tx/${p.signature}`} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1 text-sm font-medium underline">
+      {!p.signature.startsWith("paj:") && <a href={`https://solscan.io/tx/${p.signature}`} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1 text-sm font-medium underline">
         View transaction <ExternalLink className="size-3.5" />
-      </a>
+      </a>}
       {p.symbol && p.symbol !== "USDC" && <p className="mt-4 text-xs text-muted-foreground">Swapped to USDC in the same transaction.</p>}
+    </div>
+  );
+}
+
+/** Universal links that open this checkout inside a wallet's built-in browser, where it can connect and pay. */
+function walletBrowse(wallet: "phantom" | "solflare", baseUrl: string, id: string) {
+  const page = encodeURIComponent(`${baseUrl}/pay/${id}`);
+  const ref = encodeURIComponent(baseUrl);
+  return wallet === "phantom" ? `https://phantom.app/ul/browse/${page}?ref=${ref}` : `https://solflare.com/ul/v1/browse/${page}?ref=${ref}`;
+}
+
+function MethodTab({ active, onClick, icon, children }: { active: boolean; onClick: () => void; icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={cn("focus-ring inline-flex min-h-10 items-center justify-center gap-2 rounded-full text-sm font-medium transition-colors", active ? "bg-panel shadow-sm" : "text-muted-foreground hover:text-foreground")}
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+function Step({ n }: { n: number }) {
+  return <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-primary">{n}</span>;
+}
+
+function CopyRow({ label, value, mono = true }: { label: string; value: string; mono?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-border py-3 last:border-0">
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground">{label}</p>
+        <p className={cn("truncate text-lg font-semibold", mono && "font-mono tabular-nums")}>{value}</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => navigator.clipboard?.writeText(value.replace(/[₦,]/g, "")).then(() => (setCopied(true), setTimeout(() => setCopied(false), 1500)))}
+        className="focus-ring inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-border px-3 text-xs font-medium hover:bg-card"
+      >
+        <Copy className="size-3.5" /> {copied ? "Copied" : "Copy"}
+      </button>
+    </div>
+  );
+}
+
+function BankPanel({ inv, busy, err, onStart }: { inv: Invoice; busy: boolean; err: string | null; onStart: () => void }) {
+  const b = inv.bank;
+  if (!b || b.status === "ERROR")
+    return (
+      <div className="mt-6 rounded-3xl bg-panel p-5">
+        <p className="text-sm text-muted-foreground">
+          Pay {formatFiat(inv.fiat, inv.currency)} from any Nigerian bank app. You&apos;ll get an account number just for this payment.
+        </p>
+        <Button className="mt-4 w-full" onClick={onStart} disabled={busy}>
+          {busy ? (
+            <>
+              <Loader2 className="size-4 animate-spin" /> Getting an account…
+            </>
+          ) : (
+            <>
+              <Building2 className="size-4" /> Get account number
+            </>
+          )}
+        </Button>
+        {(err || b?.status === "ERROR") && <p className="mt-3 rounded-2xl bg-warning-soft p-3 text-sm text-warning">{err ?? "That transfer failed. Get a new account number."}</p>}
+      </div>
+    );
+  return (
+    <div className="mt-6 rounded-3xl bg-panel p-5">
+      <CopyRow label="Amount to send (exactly)" value={formatFiat(b.fiat, "NGN")} />
+      <CopyRow label="Account number" value={b.accountNumber} />
+      <CopyRow label="Bank" value={b.bankName} mono={false} />
+      <CopyRow label="Account name" value={b.accountName} mono={false} />
+      <p
+        className={cn(
+          "mt-4 flex items-center gap-2 rounded-2xl p-3 text-sm",
+          b.status === "PROCESSING" ? "bg-success-soft text-success" : "bg-accent-soft text-primary",
+        )}
+      >
+        <Loader2 className="size-4 shrink-0 animate-spin" />
+        {b.status === "PROCESSING" ? "Transfer received. Converting to USDC…" : "Waiting for your transfer. This page updates by itself."}
+      </p>
+      <p className="mt-3 text-xs text-muted-foreground">
+        {inv.merchantName} receives about {b.usdc.toFixed(2)} USDC at the bank partner&apos;s rate.
+      </p>
     </div>
   );
 }

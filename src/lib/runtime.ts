@@ -35,7 +35,7 @@ async function watchLoop() {
 }
 
 export async function checkOpenInvoices() {
-  for (const inv of store.openInvoices()) {
+  for (const inv of await store.openInvoices()) {
     const before = inv.status;
     const after = await detectPayment(inv);
     if (after.status !== before) {
@@ -82,11 +82,11 @@ async function pollLoop() {
     try {
       const updates = await tg<TgUpdate[]>(
         "getUpdates",
-        { offset: store.telegramOffset(), timeout: 25, allowed_updates: ["message", "callback_query"] },
+        { offset: await store.telegramOffset(), timeout: 25, allowed_updates: ["message", "callback_query"] },
         35_000,
       );
       for (const u of updates) {
-        store.setTelegramOffset(u.update_id + 1);
+        await store.setTelegramOffset(u.update_id + 1);
         await handleUpdate(u).catch((e) => console.error("[bot] update", e));
       }
     } catch (e) {

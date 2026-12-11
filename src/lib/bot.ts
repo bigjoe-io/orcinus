@@ -6,7 +6,7 @@ import { fiatPerUsdc, searchToken, tokenMarket, tokenPools } from "./coingecko";
 import { config, pajEnabled } from "./config";
 import { CURRENCIES, CURRENCY_CODES, formatCompactUsd, formatFiat, formatToken, isCurrency, type Currency } from "./currencies";
 import { paj, PajError } from "./paj";
-import { checkoutUrl, createInvoice, detectPayment, explorerTx, solanaPayUrl } from "./payments";
+import { checkoutUrl, createInvoice, detectPayment, explorerTx } from "./payments";
 import { isSolanaAddress, usdcBalance } from "./solana";
 import { store, type Invoice, type Merchant } from "./store";
 import { answer, edit, editCaption, esc, send, sendPhoto, type Keyboard, type TgUpdate } from "./telegram";
@@ -46,13 +46,13 @@ const payoutKeyboard = (m: Merchant): Keyboard => [
   ...(pajEnabled() && m.currency === "NGN" ? [[{ text: "🇳🇬 Cash out to my Nigerian bank", callback_data: "payout:bank" }]] : []),
 ];
 
-function getOrCreateMerchant(from: { id: number; first_name?: string; username?: string }, chatId: number): Merchant {
-  const existing = store.merchant(String(from.id));
+async function getOrCreateMerchant(from: { id: number; first_name?: string; username?: string }, chatId: number): Promise<Merchant> {
+  const existing = await store.merchant(String(from.id));
   if (existing) {
-    if (existing.chatId !== chatId) return store.saveMerchant({ ...existing, chatId });
+    if (existing.chatId !== chatId) return await store.saveMerchant({ ...existing, chatId });
     return existing;
   }
-  return store.saveMerchant({
+  return await store.saveMerchant({
     id: String(from.id),
     chatId,
     name: from.first_name || from.username || "Merchant",
@@ -110,7 +110,7 @@ async function rates(m: Merchant) {
 }
 
 async function sales(m: Merchant) {
-  const list = store.invoicesFor(m.id, 10);
+  const list = await store.invoicesFor(m.id, 10);
   if (!list.length) return send(m.chatId!, "No charges yet. Type an amount to create one.", MAIN_MENU);
   const icon = { paid: "✅", pending: "⏳", expired: "⌛", cancelled: "✖️" } as const;
   const lines = list.map((i) => {
@@ -161,14 +161,21 @@ const invoiceCaption = (i: Invoice) => {
   const head = `<b>${formatFiat(i.fiat, i.currency)}</b>${i.note ? ` · ${esc(i.note)}` : ""}`;
   const usdc = `= <b>${i.usdc.toFixed(2)} USDC</b> (1 USDC = ${formatFiat(i.rate, i.currency)}, ${i.rateSource === "paj" ? "bank rate" : "CoinGecko"})`;
   if (i.status === "paid" && i.paid) {
-    const how = i.paid.symbol && i.paid.amountIn ? `Customer paid ${formatToken(i.paid.amountIn)} ${esc(i.paid.symbol)}\n` : "";
+    const how =
+      i.paid.method === "bank"
+        ? `Customer paid ${formatFiat(i.paid.amountIn ?? i.fiat, "NGN")} by bank transfer\n`
+        : i.paid.symbol && i.paid.amountIn
+          ? `Customer paid ${formatToken(i.paid.amountIn)} ${esc(i.paid.symbol)}\n`
+          : "";
     const where = i.settleType === "bank" ? "→ on its way to your bank in naira" : "→ in your wallet";
-    return `✅ <b>PAID</b> ${head}\n${how}${i.paid.usdcReceived.toFixed(2)} USDC received ${where}\n<a href="${explorerTx(i.paid.signature)}">View transaction</a>`;
+    return `✅ <b>PAID</b> ${head}\n${how}${i.paid.usdcReceived.toFixed(2)} USDC received ${where}${i.paid.signature.startsWith("paj:") ? "" : `\n<a href="${explorerTx(i.paid.signature)}">View transaction</a>`}`;
   }
   if (i.status === "expired") return `⌛ <b>Expired</b> ${head}\nCreate a new charge if the customer still wants to pay.`;
   if (i.status === "cancelled") return `✖️ <b>Cancelled</b> ${head}`;
   const mins = Math.max(0, Math.round((i.expiresAt - Date.now()) / 60_000));
-  return `${head}\n${usdc}\n\nScan with Phantom, Solflare or Backpack to pay with <b>any token</b>. Orcinus checks liquidity, swaps it and you receive USDC${i.settleType === "bank" ? " → naira in your bank" : ""}.\n${https ? "" : `\nCheckout: ${checkoutUrl(i.id)}\n`}\n⏳ Expires in ${mins} min`;
+  const bankLine = i.currency === "NGN" && pajEnabled() ? " or by <b>bank transfer</b> in naira" : "";
+  const inFlight = i.bank?.status === "PROCESSING" ? "\n\n🏦 Bank transfer received, converting to USDC…" : "";
+  return `${head}\n${usdc}\n\nThe customer scans this with their phone camera and pays with <b>any Solana token</b>${bankLine}. You receive USDC${i.settleType === "bank" ? " → naira in your bank" : ""}.${inFlight}\n${https ? "" : `\nCheckout: ${checkoutUrl(i.id)}\n`}\n⏳ Expires in ${mins} min`;
 };
 
 const invoiceKeyboard = (i: Invoice): Keyboard =>
@@ -190,18 +197,19 @@ async function charge(m: Merchant, amount: number, note: string | null) {
   } catch (e) {
     return send(m.chatId!, `Couldn't create that charge: ${esc((e as Error).message)}`);
   }
-  const png = await QRCode.toBuffer(solanaPayUrl(inv.id), { width: 640, margin: 2, errorCorrectionLevel: "M" });
+  const png = await QRCode.toBuffer(checkoutUrl(inv.id), { width: 640, margin: 2, errorCorrectionLevel: "M" });
   const msg = await sendPhoto(m.chatId!, png, invoiceCaption(inv), invoiceKeyboard(inv));
-  store.updateInvoice(inv.id, { telegramMessageId: msg.message_id });
+  await store.updateInvoice(inv.id, { telegramMessageId: msg.message_id });
 }
 
 /** Updates the invoice's Telegram message and pings the merchant. Called by the watcher. */
 export async function announceInvoice(i: Invoice, ping: boolean) {
-  const m = store.merchant(i.merchantId);
+  const m = await store.merchant(i.merchantId);
   if (!m?.chatId || !config.TELEGRAM_BOT_TOKEN) return;
   if (i.telegramMessageId) await editCaption(m.chatId, i.telegramMessageId, invoiceCaption(i), invoiceKeyboard(i));
   if (ping && i.status === "paid" && i.paid) {
-    const how = i.paid.symbol && i.paid.amountIn ? ` with ${formatToken(i.paid.amountIn)} ${esc(i.paid.symbol)}` : "";
+    const how =
+      i.paid.method === "bank" ? " by bank transfer" : i.paid.symbol && i.paid.amountIn ? ` with ${formatToken(i.paid.amountIn)} ${esc(i.paid.symbol)}` : "";
     await send(
       m.chatId,
       `💸 <b>${formatFiat(i.fiat, i.currency)} received</b>${i.note ? ` for ${esc(i.note)}` : ""}\nPaid${how} → ${i.paid.usdcReceived.toFixed(2)} USDC${i.settleType === "bank" ? ", paying out to your bank now" : ""}.`,
@@ -256,13 +264,13 @@ export async function handleUpdate(u: TgUpdate) {
   const msg = u.message;
   if (!msg?.text || !msg.from || msg.chat.type !== "private") return;
   const chatId = msg.chat.id;
-  const m = getOrCreateMerchant(msg.from, chatId);
+  const m = await getOrCreateMerchant(msg.from, chatId);
   const text = msg.text.trim();
   const [cmd, ...rest] = text.split(/\s+/);
   const arg = rest.join(" ");
 
   try {
-    if (cmd.startsWith("/")) store.setConversation(chatId, null);
+    if (cmd.startsWith("/")) await store.setConversation(chatId, null);
     switch (cmd.toLowerCase().replace(/@\w+$/, "")) {
       case "/start":
       case "/menu":
@@ -280,29 +288,29 @@ export async function handleUpdate(u: TgUpdate) {
         return settings(m);
       case "/name":
         if (!arg) return send(chatId, "Send it like this: <code>/name Mama's Kitchen</code>");
-        store.saveMerchant({ ...m, name: arg.slice(0, 40) });
+        await store.saveMerchant({ ...m, name: arg.slice(0, 40) });
         return send(chatId, `Done. Customers will see <b>${esc(arg.slice(0, 40))}</b> on checkout.`, MAIN_MENU);
       case "/check":
         if (!arg) {
-          store.setConversation(chatId, { step: "await_check" });
+          await store.setConversation(chatId, { step: "await_check" });
           return send(chatId, "Which token? Send a ticker (BONK) or a mint address.");
         }
         return checkToken(m, arg);
       case "/charge": {
         const c = parseCharge(arg);
         if (!c) {
-          store.setConversation(chatId, { step: "await_amount" });
+          await store.setConversation(chatId, { step: "await_amount" });
           return send(chatId, `How much? e.g. <code>${m.currency === "NGN" ? "15000" : "12.50"} coffee</code>`);
         }
         return charge(m, c.amount, c.note);
       }
     }
 
-    const conv = store.conversation(chatId);
+    const conv = await store.conversation(chatId);
     if (conv?.step === "await_address") {
       if (!isSolanaAddress(text)) return send(chatId, "That doesn't look like a Solana address. Paste it again (it's 32–44 letters and numbers).");
-      store.setConversation(chatId, null);
-      const updated = store.saveMerchant({ ...m, settle: { type: "wallet", address: text } });
+      await store.setConversation(chatId, null);
+      const updated = await store.saveMerchant({ ...m, settle: { type: "wallet", address: text } });
       await send(chatId, `✅ Payments will land in <code>${text}</code> as USDC.`);
       return welcome(updated);
     }
@@ -321,7 +329,7 @@ export async function handleUpdate(u: TgUpdate) {
       await send(chatId, "Checking with your bank…");
       try {
         const r = await paj.registerBank(conv.data!.bankCode, acct);
-        store.setConversation(chatId, { step: "confirm_bank", data: { ...conv.data!, accountName: r.accountName, address: r.address, last4: acct.slice(-4) } });
+        await store.setConversation(chatId, { step: "confirm_bank", data: { ...conv.data!, accountName: r.accountName, address: r.address, last4: acct.slice(-4) } });
         return send(chatId, `Is this you?\n\n<b>${esc(r.accountName)}</b>\n${esc(conv.data!.bankName)} · ${acct}`, [
           [{ text: "✅ Yes, pay into this account", callback_data: "bankok" }],
           [{ text: "✏️ No, change it", callback_data: "payout:bank" }],
@@ -331,13 +339,13 @@ export async function handleUpdate(u: TgUpdate) {
       }
     }
     if (conv?.step === "await_check") {
-      store.setConversation(chatId, null);
+      await store.setConversation(chatId, null);
       return checkToken(m, text);
     }
 
     const c = parseCharge(text);
     if (c) {
-      store.setConversation(chatId, null);
+      await store.setConversation(chatId, null);
       return charge(m, c.amount, c.note);
     }
     return send(chatId, `Type an amount to charge, e.g. <code>${m.currency === "NGN" ? "15000 jollof rice" : "12.50 coffee"}</code>, or /help.`, MAIN_MENU);
@@ -350,7 +358,7 @@ export async function handleUpdate(u: TgUpdate) {
 async function onCallback(q: NonNullable<TgUpdate["callback_query"]>) {
   const chatId = q.message?.chat.id;
   if (!chatId) return answer(q.id);
-  const m = getOrCreateMerchant(q.from, chatId);
+  const m = await getOrCreateMerchant(q.from, chatId);
   const data = q.data ?? "";
   try {
     if (data.startsWith("cur:")) {
@@ -358,13 +366,13 @@ async function onCallback(q: NonNullable<TgUpdate["callback_query"]>) {
       if (!isCurrency(c)) return answer(q.id);
       // A bank payout only works for naira.
       const settle = m.settle?.type === "bank" && c !== "NGN" ? null : m.settle;
-      const updated = store.saveMerchant({ ...m, currency: c as Currency, settle });
+      const updated = await store.saveMerchant({ ...m, currency: c as Currency, settle });
       await answer(q.id, `Pricing in ${c}`);
       if (q.message) await edit(chatId, q.message.message_id, `Pricing in ${CURRENCIES[c].flag} <b>${CURRENCIES[c].name}</b>.`);
       return updated.settle ? welcome(updated) : askPayout(updated);
     }
     if (data === "payout:wallet") {
-      store.setConversation(chatId, { step: "await_address" });
+      await store.setConversation(chatId, { step: "await_address" });
       await answer(q.id);
       return send(chatId, "Paste your Solana wallet address (from Phantom, Solflare, Backpack…).");
     }
@@ -372,7 +380,7 @@ async function onCallback(q: NonNullable<TgUpdate["callback_query"]>) {
       await answer(q.id);
       const kp = Keypair.generate();
       const address = kp.publicKey.toBase58();
-      const updated = store.saveMerchant({ ...m, settle: { type: "wallet", address, created: true } });
+      const updated = await store.saveMerchant({ ...m, settle: { type: "wallet", address, created: true } });
       await send(
         chatId,
         `🔑 <b>Your new wallet</b>\n\nAddress:\n<code>${address}</code>\n\nPrivate key (tap to reveal, then copy it somewhere safe):\n<tg-spoiler><code>${bs58.encode(kp.secretKey)}</code></tg-spoiler>\n\nImport it in Phantom or Solflare (<i>Add wallet → Import private key</i>) to spend your USDC. <b>Orcinus doesn't keep this key</b>: if you lose it, nobody can recover the money. Delete this message once it's saved.`,
@@ -381,7 +389,7 @@ async function onCallback(q: NonNullable<TgUpdate["callback_query"]>) {
     }
     if (data === "payout:bank") {
       if (!pajEnabled()) return answer(q.id, "Bank cash-out isn't available yet");
-      store.setConversation(chatId, { step: "await_bank_name" });
+      await store.setConversation(chatId, { step: "await_bank_name" });
       await answer(q.id);
       return send(chatId, "Which bank? Type its name (e.g. <code>GTBank</code>, <code>Opay</code>, <code>Kuda</code>).");
     }
@@ -389,16 +397,16 @@ async function onCallback(q: NonNullable<TgUpdate["callback_query"]>) {
       const code = data.slice(5);
       const bank = (await paj.banks()).find((b) => b.code === code);
       if (!bank) return answer(q.id, "Unknown bank");
-      store.setConversation(chatId, { step: "await_account_number", data: { bankCode: code, bankName: bank.name } });
+      await store.setConversation(chatId, { step: "await_account_number", data: { bankCode: code, bankName: bank.name } });
       await answer(q.id, bank.name);
       return send(chatId, `<b>${esc(bank.name)}</b>: send your 10-digit account number.`);
     }
     if (data === "bankok") {
-      const conv = store.conversation(chatId);
+      const conv = await store.conversation(chatId);
       if (conv?.step !== "confirm_bank" || !conv.data) return answer(q.id, "Start again with /settings");
       const d = conv.data;
-      store.setConversation(chatId, null);
-      const updated = store.saveMerchant({
+      await store.setConversation(chatId, null);
+      const updated = await store.saveMerchant({
         ...m,
         currency: "NGN",
         settle: { type: "bank", address: d.address, bankName: d.bankName, bankCode: d.bankCode, accountName: d.accountName, accountLast4: d.last4 },
@@ -409,11 +417,11 @@ async function onCallback(q: NonNullable<TgUpdate["callback_query"]>) {
     }
     if (data.startsWith("inv:")) {
       const [, action, id] = data.split(":");
-      const inv = store.invoice(id);
+      const inv = await store.invoice(id);
       if (!inv || inv.merchantId !== m.id) return answer(q.id, "Not found");
       if (action === "cancel") {
         if (inv.status !== "pending") return answer(q.id, `Already ${inv.status}`);
-        const c = store.updateInvoice(id, { status: "cancelled" })!;
+        const c = (await store.updateInvoice(id, { status: "cancelled" }))!;
         await answer(q.id, "Cancelled");
         return announceInvoice(c, false);
       }
@@ -426,7 +434,7 @@ async function onCallback(q: NonNullable<TgUpdate["callback_query"]>) {
     await answer(q.id);
     switch (data) {
       case "menu:charge":
-        store.setConversation(chatId, { step: "await_amount" });
+        await store.setConversation(chatId, { step: "await_amount" });
         return send(chatId, `How much? Type an amount, e.g. <code>${m.currency === "NGN" ? "15000 jollof rice" : "12.50 coffee"}</code>`);
       case "menu:sales":
         return sales(m);

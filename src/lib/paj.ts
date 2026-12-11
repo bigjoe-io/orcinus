@@ -47,6 +47,21 @@ async function cached<T>(key: string, ms: number, fn: () => Promise<T>): Promise
 
 export type PajBank = { id: string; code: string; name: string; country: string; logo?: string };
 
+export const USDC_SOLANA_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+
+export type PajTx = {
+  id: string;
+  status: "INIT" | "PROCESSING" | "COMPLETED" | "ERROR" | "PAID";
+  signature: string | null;
+  amount: number; // USDC
+  fiatAmount: number;
+  rate: number;
+  recipient: string;
+  accountNumber: string; // on-ramp: the account the customer pays into
+  accountName: string;
+  bank: string;
+};
+
 export const paj = {
   /** Naira per 1 USD when cashing out (PAJ's off-ramp rate). */
   sellRate: (currency = "NGN") =>
@@ -73,6 +88,33 @@ export const paj = {
     const contains = list.filter((b) => !starts.includes(b) && b.name.toLowerCase().includes(q));
     return [...starts, ...contains].slice(0, 8);
   },
+
+  /** Naira per 1 USD when buying USDC (PAJ's on-ramp rate). */
+  buyRate: (currency = "NGN") =>
+    cached(`buy:${currency}`, 60_000, async () => {
+      const r = await v2<{ onRampRate: { rate: number } }>(`/rate?currency=${currency}`);
+      return r.onRampRate.rate;
+    }),
+
+  /**
+   * Bank-transfer checkout: PAJ returns an account to pay `fiat` naira into, and
+   * sends the USDC it buys to `recipient` (the merchant's Solana address).
+   */
+  createOnramp: (p: { fiat: number; recipient: string; reference: string; webhookURL?: string }) =>
+    v2<PajTx>("/onramp", {
+      method: "POST",
+      body: {
+        fiatAmount: p.fiat,
+        currency: "NGN",
+        recipient: p.recipient,
+        mint: USDC_SOLANA_MINT,
+        chain: "SOLANA",
+        userExternalId: p.reference,
+        ...(p.webhookURL ? { webhookURL: p.webhookURL } : {}),
+      },
+    }),
+
+  transaction: (id: string) => v2<PajTx>(`/transaction/${encodeURIComponent(id)}`),
 
   /**
    * Confirms the account with the bank and registers it (idempotent).

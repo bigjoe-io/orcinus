@@ -3,7 +3,7 @@ import { config } from "./config";
 import { CURRENCY_CODES, type Currency } from "./currencies";
 
 /**
- * CoinGecko API: the data behind every price Payafy shows.
+ * CoinGecko API: the data behind every price Orcinus shows.
  *  - /simple/price                      USDC in each merchant currency (fiat rates)
  *  - /onchain/simple/.../token_price    onchain USD price + total pool liquidity per token
  *  - /onchain/networks/solana/tokens    token name, symbol, logo, liquidity, volume

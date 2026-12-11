@@ -26,7 +26,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pay/[id]">) {
   const { id } = await ctx.params;
   const inv = store.invoice(id);
   return NextResponse.json(
-    { label: inv ? `${inv.merchantName} · Payafy` : "Payafy", icon: `${config.PUBLIC_URL}/logo.png` },
+    { label: inv ? `${inv.merchantName} · Orcinus` : "Orcinus", icon: `${config.PUBLIC_URL}/logo.png` },
     { headers: cors },
   );
 }

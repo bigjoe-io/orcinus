@@ -348,7 +348,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center text-center">
               <p className="text-sm text-muted-foreground">
-                {cur.flag} {inv.currency} checkout by Payafy
+                {cur.flag} {inv.currency} checkout by Orcinus
               </p>
             </div>
           )}

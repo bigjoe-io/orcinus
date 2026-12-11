@@ -65,11 +65,11 @@ type Db = {
   telegramOffset: number;
 };
 
-const FILE = join(config.DATA_DIR, "payafy.json");
-const g = globalThis as unknown as { __payafyDb?: Db };
+const FILE = join(config.DATA_DIR, "orcinus.json");
+const g = globalThis as unknown as { __orcinusDb?: Db };
 
 function load(): Db {
-  if (g.__payafyDb) return g.__payafyDb;
+  if (g.__orcinusDb) return g.__orcinusDb;
   let db: Db = { merchants: {}, invoices: {}, conversations: {}, telegramOffset: 0 };
   if (existsSync(FILE)) {
     try {
@@ -78,7 +78,7 @@ function load(): Db {
       console.error("[store] could not read", FILE, e);
     }
   }
-  g.__payafyDb = db;
+  g.__orcinusDb = db;
   return db;
 }
 

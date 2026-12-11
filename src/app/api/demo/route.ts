@@ -29,7 +29,7 @@ export async function POST(req: Request) {
       : store.saveMerchant({
           id: "demo",
           chatId: null,
-          name: "Payafy Demo Café",
+          name: "Orcinus Demo Café",
           currency,
           settle: { type: "wallet", address: config.DEMO_MERCHANT_ADDRESS },
           createdAt: Date.now(),

@@ -13,7 +13,7 @@ import { answer, edit, editCaption, esc, send, sendPhoto, type Keyboard, type Tg
 import { isBase58Address, WSOL_MINT } from "./tokens";
 
 /**
- * The merchant side of Payafy lives in Telegram:
+ * The merchant side of Orcinus lives in Telegram:
  *   /start   pick a currency and where money goes (wallet, new wallet, or Nigerian bank)
  *   /charge  "/charge 15000 jollof" → Solana Pay QR the customer pays with any token
  *   /check   is this token liquid enough to accept? (CoinGecko pools)
@@ -76,14 +76,14 @@ async function welcome(m: Merchant) {
   if (!m.settle) {
     await send(
       chat,
-      `<b>Welcome to Payafy</b> 👋\n\nCharge in your own currency. Customers pay with <b>any Solana token</b> they hold (SOL, BONK, JUP, USDT…). You get <b>USDC</b>, or naira straight in your bank.\n\nLive prices and liquidity checks come from CoinGecko.\n\n<b>Step 1 of 2:</b> which currency do you price in?`,
+      `Hi, I'm <b>Orca</b> 🐋, the Orcinus checkout bot.\n\nCharge in your own currency. Customers pay with <b>any Solana token</b> they hold (SOL, BONK, JUP, USDT…). You get <b>USDC</b>, or naira straight in your bank.\n\nLive prices and liquidity checks come from CoinGecko.\n\n<b>Step 1 of 2:</b> which currency do you price in?`,
       currencyKeyboard(),
     );
     return;
   }
   await send(
     chat,
-    `<b>${esc(m.name)}</b> on Payafy\nPricing in ${CURRENCIES[m.currency].flag} ${m.currency} · Payouts: ${settleLine(m)}\n\nType an amount (e.g. <code>15000 jollof rice</code>) or tap <b>New charge</b>.`,
+    `<b>${esc(m.name)}</b> on Orcinus\nPricing in ${CURRENCIES[m.currency].flag} ${m.currency} · Payouts: ${settleLine(m)}\n\nType an amount (e.g. <code>15000 jollof rice</code>) or tap <b>New charge</b>.`,
     MAIN_MENU,
   );
 }
@@ -91,7 +91,7 @@ async function welcome(m: Merchant) {
 async function askPayout(m: Merchant) {
   await send(
     m.chatId!,
-    `<b>Step 2 of 2:</b> where should payments go?\n\n• <b>Your wallet</b>: USDC lands in a Solana wallet you control.\n• <b>New wallet</b>: Payafy makes one and gives you the key (keep it safe).${
+    `<b>Step 2 of 2:</b> where should payments go?\n\n• <b>Your wallet</b>: USDC lands in a Solana wallet you control.\n• <b>New wallet</b>: Orcinus makes one and gives you the key (keep it safe).${
       pajEnabled() && m.currency === "NGN" ? "\n• <b>Nigerian bank</b>: every payment is paid out to your account in naira, automatically." : ""
     }`,
     payoutKeyboard(m),
@@ -168,7 +168,7 @@ const invoiceCaption = (i: Invoice) => {
   if (i.status === "expired") return `⌛ <b>Expired</b> ${head}\nCreate a new charge if the customer still wants to pay.`;
   if (i.status === "cancelled") return `✖️ <b>Cancelled</b> ${head}`;
   const mins = Math.max(0, Math.round((i.expiresAt - Date.now()) / 60_000));
-  return `${head}\n${usdc}\n\nScan with Phantom, Solflare or Backpack to pay with <b>any token</b>. Payafy checks liquidity, swaps it and you receive USDC${i.settleType === "bank" ? " → naira in your bank" : ""}.\n${https ? "" : `\nCheckout: ${checkoutUrl(i.id)}\n`}\n⏳ Expires in ${mins} min`;
+  return `${head}\n${usdc}\n\nScan with Phantom, Solflare or Backpack to pay with <b>any token</b>. Orcinus checks liquidity, swaps it and you receive USDC${i.settleType === "bank" ? " → naira in your bank" : ""}.\n${https ? "" : `\nCheckout: ${checkoutUrl(i.id)}\n`}\n⏳ Expires in ${mins} min`;
 };
 
 const invoiceKeyboard = (i: Invoice): Keyboard =>
@@ -220,13 +220,13 @@ async function checkToken(m: Merchant, query: string) {
     mint = found[0].mint;
   }
   const [t, pools] = await Promise.all([tokenMarket(mint), tokenPools(mint).catch(() => [])]);
-  if (!t) return send(m.chatId!, "CoinGecko has no market data for that token, so Payafy won't accept it.");
+  if (!t) return send(m.chatId!, "CoinGecko has no market data for that token, so Orcinus won't accept it.");
   const maxUsd = t.liquidityUsd >= config.MIN_LIQUIDITY_USD ? t.liquidityUsd / config.LIQUIDITY_MULTIPLE : 0;
   const fx = (await fiatPerUsdc())[m.currency];
   const verdict =
     maxUsd > 0
       ? `✅ Accepts payments up to about <b>${formatFiat(Math.floor(maxUsd * fx), m.currency)}</b> (${formatCompactUsd(maxUsd)}) per charge`
-      : `🚫 Too little liquidity: Payafy won't accept it`;
+      : `🚫 Too little liquidity: Orcinus won't accept it`;
   const poolLines = pools
     .slice(0, 3)
     .map((p) => `• ${esc(p.name)} on ${esc(p.dex)}: ${formatCompactUsd(p.liquidityUsd)} liquidity, ${formatCompactUsd(p.volume24hUsd)} 24h volume`)
@@ -241,7 +241,7 @@ async function checkToken(m: Merchant, query: string) {
 
 /* ---------------------------------------------------------- dispatcher */
 
-const HELP = `<b>Payafy commands</b>
+const HELP = `<b>Orca commands</b>
 <code>15000 jollof rice</code>: charge ₦15,000 (just type an amount)
 /charge 25 coffee: same thing
 /check BONK: can I accept this token? (liquidity from CoinGecko)
@@ -375,7 +375,7 @@ async function onCallback(q: NonNullable<TgUpdate["callback_query"]>) {
       const updated = store.saveMerchant({ ...m, settle: { type: "wallet", address, created: true } });
       await send(
         chatId,
-        `🔑 <b>Your new wallet</b>\n\nAddress:\n<code>${address}</code>\n\nPrivate key (tap to reveal, then copy it somewhere safe):\n<tg-spoiler><code>${bs58.encode(kp.secretKey)}</code></tg-spoiler>\n\nImport it in Phantom or Solflare (<i>Add wallet → Import private key</i>) to spend your USDC. <b>Payafy doesn't keep this key</b>: if you lose it, nobody can recover the money. Delete this message once it's saved.`,
+        `🔑 <b>Your new wallet</b>\n\nAddress:\n<code>${address}</code>\n\nPrivate key (tap to reveal, then copy it somewhere safe):\n<tg-spoiler><code>${bs58.encode(kp.secretKey)}</code></tg-spoiler>\n\nImport it in Phantom or Solflare (<i>Add wallet → Import private key</i>) to spend your USDC. <b>Orcinus doesn't keep this key</b>: if you lose it, nobody can recover the money. Delete this message once it's saved.`,
       );
       return welcome(updated);
     }

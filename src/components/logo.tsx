@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-/** Paya's "Convert" mark (a circle becoming a half circle), carried over to Payafy. */
+/** Paya's "Convert" mark (a circle becoming a half circle), carried over to Orcinus. */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 100 100" aria-hidden="true" fill="currentColor" className={cn("size-7", className)}>
@@ -14,7 +14,7 @@ export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
       <LogoMark />
-      <span className="text-lg font-semibold tracking-tight">Payafy</span>
+      <span className="text-lg font-semibold tracking-tight">Orcinus</span>
     </span>
   );
 }

@@ -29,7 +29,7 @@ async function v2<T>(path: string, init: { method?: string; body?: unknown; time
   const j = (await r.json().catch(() => ({}))) as T & { message?: string | string[] };
   if (!r.ok) {
     const m = Array.isArray(j.message) ? j.message.join("; ") : j.message;
-    if (r.status === 401) throw new PajError("The payout partner rejected Payafy's API key", 502);
+    if (r.status === 401) throw new PajError("The payout partner rejected Orcinus's API key", 502);
     throw new PajError(m ?? `PAJ ${path} failed (${r.status})`, r.status >= 500 ? 502 : r.status);
   }
   return j as T;

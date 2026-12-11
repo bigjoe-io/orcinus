@@ -27,7 +27,7 @@ export default async function Home() {
           </a>
           {bot && (
             <ButtonLink href={bot} className="min-h-10 px-5 text-sm">
-              Open in Telegram
+              Open Orca
             </ButtonLink>
           )}
         </div>
@@ -47,7 +47,7 @@ export default async function Home() {
           <div className="mt-8 flex flex-wrap items-start gap-3">
             {bot ? (
               <ButtonLink href={bot}>
-                <Send className="size-4" /> Start selling on Telegram
+                <Send className="size-4" /> Start selling with Orca
               </ButtonLink>
             ) : null}
             {demo && <DemoButton variant={bot ? "ghost" : "primary"} className={bot ? "border border-border" : ""} />}
@@ -58,7 +58,7 @@ export default async function Home() {
         {/* A charge, as the merchant sees it in Telegram */}
         <div className="relative mx-auto w-full max-w-sm">
           <div className="rounded-4xl bg-inverse p-5 text-inverse-foreground shadow-sm" style={{ background: "var(--gradient-dark)" }}>
-            <p className="text-xs text-inverse-muted">Payafy bot</p>
+            <p className="text-xs text-inverse-muted">Orca 🐋 · Telegram</p>
             <div className="mt-3 ml-auto w-fit rounded-2xl rounded-br-md bg-accent px-4 py-2 font-mono text-sm">15000 jollof rice</div>
             <div className="mt-3 rounded-2xl rounded-bl-md bg-white/10 p-4">
               <div className="flex aspect-square items-center justify-center rounded-xl bg-white">
@@ -103,11 +103,11 @@ export default async function Home() {
         <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">Three steps, one transaction</h2>
         <div className="mt-10 grid gap-4 md:grid-cols-3">
           <Step n="1" icon={<Send className="size-5" />} title="Charge in Telegram">
-            Type <span className="font-mono">15000 jollof rice</span> to the bot. Payafy prices it in USDC at CoinGecko&apos;s live rate and replies with a Solana Pay QR
+            Type <span className="font-mono">15000 jollof rice</span> to Orca, our Telegram bot. Orcinus prices it in USDC at CoinGecko&apos;s live rate and replies with a Solana Pay QR
             code and a checkout link.
           </Step>
           <Step n="2" icon={<QrCode className="size-5" />} title="Customer pays with anything">
-            They scan with Phantom, Solflare or Backpack and pay with SOL, BONK, JUP, USDT or any SPL token. Payafy picks the best one they hold if they don&apos;t choose.
+            They scan with Phantom, Solflare or Backpack and pay with SOL, BONK, JUP, USDT or any SPL token. Orcinus picks the best one they hold if they don&apos;t choose.
           </Step>
           <Step n="3" icon={<Banknote className="size-5" />} title="You get USDC, or naira">
             Jupiter swaps it to the exact USDC amount inside the same transaction, straight into your wallet. Nigerian merchants can have it paid out to their bank in
@@ -123,7 +123,7 @@ export default async function Home() {
             <Droplets className="size-8" />
             <h2 className="mt-4 text-3xl font-semibold tracking-tight">Long-tail tokens, without the long-tail risk</h2>
             <p className="mt-4 text-inverse-muted">
-              Before a customer can pay with a token, Payafy checks it against CoinGecko&apos;s onchain data. If the pools are too thin to swap the amount safely, the token is
+              Before a customer can pay with a token, Orcinus checks it against CoinGecko&apos;s onchain data. If the pools are too thin to swap the amount safely, the token is
               refused before anyone signs.
             </p>
           </div>
@@ -135,7 +135,7 @@ export default async function Home() {
             <Check title="Price impact">Jupiter quotes the exact size; anything above {config.MAX_PRICE_IMPACT_PCT}% is blocked.</Check>
             <Check title="Exact settlement">An exact-output swap: the merchant gets the invoiced USDC, the customer sees the maximum they can pay.</Check>
             <Check title="Ask the bot">
-              <span className="font-mono">/check BONK</span> in Telegram shows price, liquidity, top pools and the biggest charge it can cover.
+              <span className="font-mono">/check BONK</span> to Orca shows price, liquidity, top pools and the biggest charge it can cover.
             </Check>
           </ul>
         </div>
@@ -148,7 +148,7 @@ export default async function Home() {
             <p className="text-sm font-medium text-muted-foreground">🇳🇬 For Nigerian merchants</p>
             <h2 className="mt-2 text-3xl font-semibold tracking-tight">Crypto in, naira out</h2>
             <p className="mt-3 max-w-2xl text-muted-foreground">
-              Link your bank account in the bot (the name is confirmed with your bank). Every payment settles to your account&apos;s own Solana deposit address and is paid
+              Link your bank account with Orca (the name is confirmed with your bank). Every payment settles to your account&apos;s own Solana deposit address and is paid
               out in naira automatically, priced at the payout rate so the full amount lands. Built on the cash-out rails from Paya.
             </p>
           </div>

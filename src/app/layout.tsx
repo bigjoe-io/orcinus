@@ -7,11 +7,11 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.PUBLIC_URL ?? "http://localhost:3000"),
-  title: { default: "Payafy: price in your currency, get paid in any token", template: "%s | Payafy" },
+  title: { default: "Orcinus: price in your currency, get paid in any token", template: "%s | Orcinus" },
   description:
     "A Solana Pay checkout in Telegram. Merchants price in NGN, EUR, GBP, CAD, AUD, MYR or PHP; customers pay with any token they hold; merchants receive USDC, or naira in their bank. Live prices and liquidity checks from CoinGecko.",
-  applicationName: "Payafy",
-  openGraph: { type: "website", siteName: "Payafy", title: "Payafy: get paid in any token" },
+  applicationName: "Orcinus",
+  openGraph: { type: "website", siteName: "Orcinus", title: "Orcinus: get paid in any token" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -79,7 +79,7 @@ export type JupSwapInstructions = {
   addressLookupTableAddresses: string[];
 };
 
-/** The swap as instructions, so Payafy can add the merchant's token account and a memo around it. */
+/** The swap as instructions, so Orcinus can add the merchant's token account and a memo around it. */
 export function swapInstructions(quote: JupQuote, userPublicKey: string, destinationTokenAccount: string) {
   return jup<JupSwapInstructions>("/swap-instructions", {
     body: {

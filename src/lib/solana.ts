@@ -37,7 +37,7 @@ export function isSolanaAddress(s: string) {
 /** The merchant's USDC token account (works for wallets and for PAJ deposit addresses). */
 export const usdcAccountOf = (owner: string) => getAssociatedTokenAddressSync(USDC, new PublicKey(owner), true);
 
-export const memoText = (invoiceId: string) => `payafy:${invoiceId}`;
+export const memoText = (invoiceId: string) => `orcinus:${invoiceId}`;
 const memoIx = (text: string) => new TransactionInstruction({ keys: [], programId: MEMO_PROGRAM, data: Buffer.from(text, "utf8") });
 
 const fromJup = (ix: JupInstruction) =>
@@ -79,7 +79,7 @@ export async function buildUsdcTransfer(customer: string, merchantOwner: string,
 
 /**
  * Any other token: Jupiter swaps it and delivers USDC straight into the
- * merchant's token account in the same transaction. Payafy never holds funds.
+ * merchant's token account in the same transaction. Orcinus never holds funds.
  */
 export async function buildSwapTransfer(
   customer: string,

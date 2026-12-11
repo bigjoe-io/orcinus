@@ -10,15 +10,15 @@ import { tg, type TgUpdate } from "./telegram";
  *  - the payment watcher: every few seconds, look for payments to open invoices
  *  - the Telegram bot in polling mode (or register the webhook in webhook mode)
  */
-const g = globalThis as unknown as { __payafyStarted?: boolean };
+const g = globalThis as unknown as { __orcinusStarted?: boolean };
 
 export function startRuntime() {
-  if (g.__payafyStarted) return;
-  g.__payafyStarted = true;
-  console.log(`[payafy] runtime starting (${config.PUBLIC_URL})`);
+  if (g.__orcinusStarted) return;
+  g.__orcinusStarted = true;
+  console.log(`[orcinus] runtime starting (${config.PUBLIC_URL})`);
   void watchLoop();
   if (telegramEnabled()) void (config.TELEGRAM_MODE === "webhook" ? registerWebhook() : pollLoop());
-  else console.log("[payafy] TELEGRAM_BOT_TOKEN not set: bot off");
+  else console.log("[orcinus] TELEGRAM_BOT_TOKEN not set: bot off");
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -68,7 +68,7 @@ async function setCommands() {
       { command: "rates", description: "Live USDC rates" },
       { command: "wallet", description: "Where your money goes" },
       { command: "settings", description: "Currency and payouts" },
-      { command: "help", description: "How Payafy works" },
+      { command: "help", description: "How Orca works" },
     ],
   }).catch(() => undefined);
 }

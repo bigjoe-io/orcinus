@@ -1,4 +1,4 @@
-/** Mints Payafy knows by heart. Any other SPL token works too (paste its address). */
+/** Mints Orcinus knows by heart. Any other SPL token works too (paste its address). */
 export const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 export const WSOL_MINT = "So11111111111111111111111111111111111111112";
 

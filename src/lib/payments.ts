@@ -134,7 +134,7 @@ export type PayQuote = {
   quote: JupQuote | null; // null for direct USDC
 };
 
-const symbolOf = (mint: string, m: TokenMarket | null) => (mint === WSOL_MINT ? "SOL" : (m?.symbol ?? knownToken(mint)?.symbol ?? `${mint.slice(0, 4)}…`));
+const symbolOf = (mint: string, m: TokenMarket | null) => (mint === WSOL_MINT ? "SOL" : (knownToken(mint)?.symbol ?? m?.symbol ?? `${mint.slice(0, 4)}…`));
 
 export async function quoteInvoice(inv: Invoice, mint: string, market?: TokenMarket | null): Promise<PayQuote> {
   const units = BigInt(inv.usdcUnits);

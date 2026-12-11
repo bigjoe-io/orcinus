@@ -1,0 +1,97 @@
+import "server-only";
+import { announceInvoice, handleUpdate } from "./bot";
+import { config, telegramEnabled } from "./config";
+import { detectPayment } from "./payments";
+import { store } from "./store";
+import { tg, type TgUpdate } from "./telegram";
+
+/**
+ * Background work for a long-running server (`next start`):
+ *  - the payment watcher: every few seconds, look for payments to open invoices
+ *  - the Telegram bot in polling mode (or register the webhook in webhook mode)
+ */
+const g = globalThis as unknown as { __payafyStarted?: boolean };
+
+export function startRuntime() {
+  if (g.__payafyStarted) return;
+  g.__payafyStarted = true;
+  console.log(`[payafy] runtime starting (${config.PUBLIC_URL})`);
+  void watchLoop();
+  if (telegramEnabled()) void (config.TELEGRAM_MODE === "webhook" ? registerWebhook() : pollLoop());
+  else console.log("[payafy] TELEGRAM_BOT_TOKEN not set: bot off");
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function watchLoop() {
+  for (;;) {
+    try {
+      await checkOpenInvoices();
+    } catch (e) {
+      console.error("[watcher]", (e as Error).message);
+    }
+    await sleep(6_000);
+  }
+}
+
+export async function checkOpenInvoices() {
+  for (const inv of store.openInvoices()) {
+    const before = inv.status;
+    const after = await detectPayment(inv);
+    if (after.status !== before) {
+      console.log(`[watcher] ${inv.id}: ${before} → ${after.status}`);
+      await announceInvoice(after, after.status === "paid").catch((e) => console.error("[watcher] announce", e.message));
+    }
+  }
+}
+
+async function registerWebhook() {
+  try {
+    await tg("setWebhook", {
+      url: `${config.PUBLIC_URL}/api/telegram`,
+      secret_token: config.TELEGRAM_WEBHOOK_SECRET || undefined,
+      allowed_updates: ["message", "callback_query"],
+    });
+    await setCommands();
+    console.log("[bot] webhook registered");
+  } catch (e) {
+    console.error("[bot] setWebhook failed", (e as Error).message);
+  }
+}
+
+async function setCommands() {
+  await tg("setMyCommands", {
+    commands: [
+      { command: "charge", description: "Create a payment, e.g. /charge 15000 rice" },
+      { command: "check", description: "Can I accept this token? (liquidity)" },
+      { command: "sales", description: "Recent charges" },
+      { command: "rates", description: "Live USDC rates" },
+      { command: "wallet", description: "Where your money goes" },
+      { command: "settings", description: "Currency and payouts" },
+      { command: "help", description: "How Payafy works" },
+    ],
+  }).catch(() => undefined);
+}
+
+async function pollLoop() {
+  await tg("deleteWebhook", { drop_pending_updates: false }).catch(() => undefined);
+  await setCommands();
+  const me = await tg<{ username: string }>("getMe").catch(() => null);
+  console.log(`[bot] polling as @${me?.username ?? "?"}`);
+  for (;;) {
+    try {
+      const updates = await tg<TgUpdate[]>(
+        "getUpdates",
+        { offset: store.telegramOffset(), timeout: 25, allowed_updates: ["message", "callback_query"] },
+        35_000,
+      );
+      for (const u of updates) {
+        store.setTelegramOffset(u.update_id + 1);
+        await handleUpdate(u).catch((e) => console.error("[bot] update", e));
+      }
+    } catch (e) {
+      console.error("[bot] poll", (e as Error).message);
+      await sleep(3_000);
+    }
+  }
+}

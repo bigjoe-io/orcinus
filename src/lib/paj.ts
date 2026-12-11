@@ -1,0 +1,87 @@
+import "server-only";
+import { config } from "./config";
+
+/**
+ * PAJ Cash public API v2 (https://docs.paj.cash): USDC on Solana → Nigerian bank.
+ *
+ * Registering a bank account returns a permanent Solana address. Any USDC sent
+ * to that address is paid out to the bank in naira, so a merchant who picks
+ * "cash out to my bank" simply has their checkouts settle to that address.
+ */
+export class PajError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function v2<T>(path: string, init: { method?: string; body?: unknown; timeoutMs?: number } = {}) {
+  if (!config.PAJ_API_KEY) throw new PajError("Bank cash-out isn't switched on (PAJ_API_KEY missing)", 503);
+  const r = await fetch(`${config.PAJ_API_URL}/pub/v2${path}`, {
+    method: init.method ?? "GET",
+    headers: { "Content-Type": "application/json", "x-api-key": config.PAJ_API_KEY },
+    body: init.body ? JSON.stringify(init.body) : undefined,
+    signal: AbortSignal.timeout(init.timeoutMs ?? 30_000),
+    cache: "no-store",
+  });
+  const j = (await r.json().catch(() => ({}))) as T & { message?: string | string[] };
+  if (!r.ok) {
+    const m = Array.isArray(j.message) ? j.message.join("; ") : j.message;
+    if (r.status === 401) throw new PajError("The payout partner rejected Payafy's API key", 502);
+    throw new PajError(m ?? `PAJ ${path} failed (${r.status})`, r.status >= 500 ? 502 : r.status);
+  }
+  return j as T;
+}
+
+const g = globalThis as unknown as { __pajCache?: Map<string, { at: number; v: unknown }> };
+const cache = (g.__pajCache ??= new Map());
+async function cached<T>(key: string, ms: number, fn: () => Promise<T>): Promise<T> {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < ms) return hit.v as T;
+  const v = await fn();
+  cache.set(key, { at: Date.now(), v });
+  return v;
+}
+
+export type PajBank = { id: string; code: string; name: string; country: string; logo?: string };
+
+export const paj = {
+  /** Naira per 1 USD when cashing out (PAJ's off-ramp rate). */
+  sellRate: (currency = "NGN") =>
+    cached(`rate:${currency}`, 60_000, async () => {
+      const r = await v2<{ offRampRate: { rate: number } }>(`/rate?currency=${currency}`);
+      return r.offRampRate.rate;
+    }),
+
+  /** Nigerian banks with a name and code. */
+  banks: () =>
+    cached("banks", 60 * 60_000, async () => {
+      const seen = new Set<string>();
+      return (await v2<Partial<PajBank>[]>("/bank"))
+        .filter((b): b is PajBank => typeof b.name === "string" && b.name.trim() !== "" && typeof b.code === "string" && b.code !== "")
+        .filter((b) => !b.country || ["ng", "nigeria", "ngn"].includes(b.country.toLowerCase()))
+        .filter((b) => (seen.has(b.code) ? false : (seen.add(b.code), true)))
+        .map((b) => ({ ...b, name: b.name.trim() }));
+    }),
+
+  async searchBanks(query: string) {
+    const q = query.toLowerCase().replace(/\s+bank$/, "").trim();
+    const list = await paj.banks();
+    const starts = list.filter((b) => b.name.toLowerCase().startsWith(q));
+    const contains = list.filter((b) => !starts.includes(b) && b.name.toLowerCase().includes(q));
+    return [...starts, ...contains].slice(0, 8);
+  },
+
+  /**
+   * Confirms the account with the bank and registers it (idempotent).
+   * Returns the account name from the bank and the permanent Solana address that pays it.
+   */
+  registerBank: (bankCode: string, accountNumber: string) =>
+    v2<{ id: string; accountName: string; accountNumber: string; bank: string; address: string }>("/bank-account", {
+      method: "POST",
+      body: { bankCode, accountNumber },
+      timeoutMs: 45_000,
+    }),
+};

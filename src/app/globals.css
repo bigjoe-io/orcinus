@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fafafa;
+  --foreground: #0a0a0a;
+  --card: #f3f4f6;
+  --card-foreground: #0a0a0a;
+  --muted-foreground: #6b7280;
+  --border: #e5e7eb;
+  --primary: #0a0a0a;
+  --primary-foreground: #ffffff;
+  --accent: #0a66ff;
+  --accent-soft: #dbeafe;
+  --success: #16a34a;
+  --success-soft: #dcfce7;
+  --inverse: #000000;
+  --inverse-foreground: #ffffff;
+  --inverse-muted: #a1a1aa;
+  --ring: #0a66ff;
+  --panel: #ffffff;
+  --sidebar: #f3f4f6;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --gradient-dark: linear-gradient(180deg, #0b1020 0%, #1c2440 100%);
+}
+
+/*
+ * The landing page is light by design (see brand.md). Dark tokens are kept for
+ * the app, which opts in with <html data-theme="dark">.
+ */
+:root[data-theme="dark"],
+.dark {
+  --background: #0b0b0c;
+  --foreground: #ededed;
+  --card: #151517;
+  --card-foreground: #ededed;
+  --muted-foreground: #a1a1aa;
+  --border: #27272a;
+  --panel: #111113;
+  --sidebar: #0b0b0c;
+  --primary: #ededed;
+  --primary-foreground: #0a0a0a;
+  --accent: #3b82f6;
+  --accent-soft: #1e3a8a;
+  --success: #22c55e;
+  --success-soft: #14532d;
+  --inverse: #fafafa;
+  --inverse-foreground: #0a0a0a;
+  --inverse-muted: #52525b;
+  --ring: #3b82f6;
+  --warning: #fbbf24;
+  --warning-soft: #2a2410;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-inverse: var(--inverse);
+  --color-inverse-foreground: var(--inverse-foreground);
+  --color-inverse-muted: var(--inverse-muted);
+  --color-ring: var(--ring);
+  --color-panel: var(--panel);
+  --color-sidebar: var(--sidebar);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+/* Page gutter + container, used by every section so edges line up. */
+@utility container-page {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 80rem;
+  padding-inline: 1rem;
+  @media (width >= 48rem) {
+    padding-inline: 1.5rem;
+  }
+  @media (width >= 64rem) {
+    padding-inline: 2rem;
+  }
+}
+
+/* Dashboard: a milky backdrop for the glass surfaces to blur. */
+@utility app-bg {
+  background:
+    radial-gradient(60% 50% at 8% 0%, #e6edfb 0%, transparent 60%),
+    radial-gradient(45% 40% at 100% 100%, #f3efe6 0%, transparent 60%),
+    radial-gradient(35% 35% at 70% 10%, #eef6f0 0%, transparent 60%),
+    var(--background);
+}
+
+/* Frosted glass: translucent white, blurred backdrop, a hairline of light on top. */
+@utility glass {
+  background: color-mix(in srgb, #ffffff 62%, transparent);
+  backdrop-filter: blur(28px) saturate(1.5);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  border: 1px solid color-mix(in srgb, #ffffff 80%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #ffffff 90%, transparent),
+    0 1px 2px rgb(16 24 40 / 0.04),
+    0 12px 40px -24px rgb(16 24 40 / 0.18);
+}
+
+/* Smaller glass tiles inside a glass panel. */
+@utility glass-card {
+  background: color-mix(in srgb, #ffffff 70%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid color-mix(in srgb, #ffffff 85%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #ffffff 95%, transparent),
+    0 1px 2px rgb(16 24 40 / 0.05);
+}
+
+/* Landing: glowing pulses travelling along the "electric" lines. */
+@keyframes paya-pulse {
+  from {
+    stroke-dashoffset: 1000;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.paya-pulse {
+  animation: paya-pulse 6s linear infinite;
+}
+
+/* Landing: gentle float for the hero phone. */
+@keyframes paya-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(-6deg);
+  }
+}
+.paya-float {
+  animation: paya-float 7s ease-in-out infinite;
+}
+
+/* Shared focus ring for every interactive element. */
+@utility focus-ring {
+  outline: none;
+  &:focus-visible {
+    box-shadow:
+      0 0 0 2px var(--background),
+      0 0 0 4px var(--ring);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

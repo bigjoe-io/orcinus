@@ -1,0 +1,469 @@
+"use client";
+
+import { VersionedTransaction } from "@solana/web3.js";
+import { AlertTriangle, CheckCircle2, ExternalLink, Loader2, ShieldCheck, ShieldX, Smartphone, Wallet } from "lucide-react";
+import Link from "next/link";
+import QRCode from "qrcode";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Logo } from "@/components/logo";
+import { Button } from "@/components/ui/button";
+import { CURRENCIES, formatCompactUsd, formatFiat, formatToken, type Currency } from "@/lib/currencies";
+import { isBase58Address, POPULAR_TOKENS } from "@/lib/tokens";
+import { cn } from "@/lib/utils";
+
+type Invoice = {
+  id: string;
+  merchantName: string;
+  fiat: number;
+  currency: Currency;
+  note: string | null;
+  usdc: number;
+  rate: number;
+  rateSource: "coingecko" | "paj";
+  settleType: "wallet" | "bank";
+  status: "pending" | "paid" | "expired" | "cancelled";
+  expiresAt: number;
+  paid: { signature: string; symbol: string | null; amountIn: number | null; usdcReceived: number; at: number } | null;
+};
+
+type Quote = {
+  mint: string;
+  symbol: string;
+  name: string;
+  image: string | null;
+  priceUsd: number | null;
+  liquidityUsd: number | null;
+  volume24hUsd: number | null;
+  amountIn: number;
+  maxAmountIn: number;
+  priceImpactPct: number;
+  route: string[];
+  verdict: { level: "ok" | "warn" | "block"; reasons: string[] };
+};
+
+type Holding = {
+  mint: string;
+  symbol: string;
+  name: string;
+  image: string | null;
+  amount: number;
+  valueUsd: number | null;
+  liquidityUsd: number | null;
+  enough: boolean;
+};
+
+type Provider = {
+  publicKey?: { toBase58(): string } | null;
+  connect(): Promise<{ publicKey: { toBase58(): string } }>;
+  signAndSendTransaction(tx: VersionedTransaction): Promise<{ signature: string } | string>;
+};
+
+function getProvider(): Provider | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as {
+    phantom?: { solana?: Provider };
+    solflare?: Provider & { isSolflare?: boolean };
+    backpack?: Provider;
+    solana?: Provider;
+  };
+  return w.phantom?.solana ?? w.solflare ?? w.backpack ?? w.solana ?? null;
+}
+
+const AUTO = "auto";
+const noopSubscribe = () => () => {};
+
+export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: string }) {
+  const [inv, setInv] = useState(initial);
+  const [mint, setMint] = useState<string>(AUTO);
+  const [custom, setCustom] = useState("");
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoteErr, setQuoteErr] = useState<string | null>(null);
+  const [quoting, setQuoting] = useState(false);
+  const [qr, setQr] = useState<string | null>(null);
+  const [account, setAccount] = useState<string | null>(null);
+  const [holdings, setHoldings] = useState<Holding[] | null>(null);
+  const [paying, setPaying] = useState<"idle" | "building" | "signing" | "sent">("idle");
+  const [payErr, setPayErr] = useState<string | null>(null);
+  const hasProvider = useSyncExternalStore(noopSubscribe, () => Boolean(getProvider()), () => false);
+  const [now, setNow] = useState(() => Date.now());
+
+  const pending = inv.status === "pending";
+  const payUrl = useMemo(
+    () => `solana:${encodeURIComponent(`${baseUrl}/api/pay/${inv.id}${mint !== AUTO ? `?token=${mint}` : ""}`)}`,
+    [baseUrl, inv.id, mint],
+  );
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Poll the invoice until it's settled.
+  useEffect(() => {
+    if (!pending) return;
+    const t = setInterval(async () => {
+      const r = await fetch(`/api/invoices/${inv.id}`, { cache: "no-store" }).catch(() => null);
+      if (r?.ok) setInv(await r.json());
+    }, 3000);
+    return () => clearInterval(t);
+  }, [inv.id, pending]);
+
+  useEffect(() => {
+    QRCode.toDataURL(payUrl, { width: 560, margin: 1, errorCorrectionLevel: "M" }).then(setQr);
+  }, [payUrl]);
+
+  // Live quote for the chosen token (refreshed every 20 s).
+  useEffect(() => {
+    if (mint === AUTO || !pending) return;
+    let stale = false;
+    const load = () =>
+      fetch(`/api/quote?invoice=${inv.id}&token=${mint}`, { cache: "no-store" })
+        .then(async (r) => {
+          const j = await r.json();
+          if (stale) return;
+          if (!r.ok) throw new Error(j.error ?? "Quote failed");
+          setQuote(j);
+          setQuoteErr(null);
+        })
+        .catch((e) => !stale && setQuoteErr(e.message))
+        .finally(() => !stale && setQuoting(false));
+    load();
+    const t = setInterval(load, 20_000);
+    return () => {
+      stale = true;
+      clearInterval(t);
+    };
+  }, [mint, inv.id, pending]);
+
+  const connect = useCallback(async () => {
+    const p = getProvider();
+    if (!p) return;
+    try {
+      const r = await p.connect();
+      const a = r.publicKey.toBase58();
+      setAccount(a);
+      const h = await fetch(`/api/holdings?invoice=${inv.id}&owner=${a}`).then((x) => x.json());
+      if (Array.isArray(h)) setHoldings(h);
+    } catch (e) {
+      setPayErr((e as Error).message);
+    }
+  }, [inv.id]);
+
+  const pay = useCallback(async () => {
+    const p = getProvider();
+    if (!p || !account) return;
+    setPayErr(null);
+    setPaying("building");
+    try {
+      const r = await fetch(`/api/pay/${inv.id}${mint !== AUTO ? `?token=${mint}` : ""}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ account }),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.message ?? "Couldn't build the payment");
+      const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(j.transaction), (c) => c.charCodeAt(0)));
+      setPaying("signing");
+      await p.signAndSendTransaction(tx);
+      setPaying("sent");
+    } catch (e) {
+      setPaying("idle");
+      setPayErr((e as Error).message);
+    }
+  }, [account, inv.id, mint]);
+
+  const choose = (m: string) => {
+    if (m === mint) return;
+    setMint(m);
+    setPayErr(null);
+    setQuoteErr(null);
+    setQuoting(m !== AUTO);
+  };
+
+  const cur = CURRENCIES[inv.currency];
+  const left = Math.max(0, inv.expiresAt - now);
+  const mm = String(Math.floor(left / 60_000)).padStart(2, "0");
+  const ss = String(Math.floor((left % 60_000) / 1000)).padStart(2, "0");
+  const shown = quote?.mint === mint ? quote : null;
+  const blocked = shown?.verdict.level === "block";
+  const selectedLabel = mint === AUTO ? "any token" : (shown?.symbol ?? POPULAR_TOKENS.find((t) => t.mint === mint)?.symbol ?? "token");
+
+  return (
+    <main className="app-bg flex min-h-screen flex-col">
+      <header className="container-page flex h-16 items-center justify-between">
+        <Link href="/" className="focus-ring rounded-lg">
+          <Logo />
+        </Link>
+        <span className="text-xs text-muted-foreground">Secure checkout on Solana</span>
+      </header>
+
+      <div className="container-page grid flex-1 gap-6 pb-12 lg:grid-cols-[1fr_420px]">
+        {/* ------------------------------------------------ amount + token */}
+        <section className="glass rounded-4xl p-6 md:p-8">
+          <p className="text-sm text-muted-foreground">Pay {inv.merchantName}</p>
+          <p className="mt-1 font-mono text-5xl font-semibold tracking-tight tabular-nums md:text-6xl">{formatFiat(inv.fiat, inv.currency)}</p>
+          {inv.note && <p className="mt-2 text-base">{inv.note}</p>}
+          <p className="mt-3 text-sm text-muted-foreground">
+            = <span className="font-mono tabular-nums text-foreground">{inv.usdc.toFixed(2)} USDC</span> · 1 USDC ={" "}
+            <span className="font-mono tabular-nums">{formatFiat(inv.rate, inv.currency)}</span> ({inv.rateSource === "paj" ? "bank payout rate" : "CoinGecko"})
+          </p>
+
+          {inv.status === "paid" && inv.paid ? (
+            <Paid inv={inv} />
+          ) : inv.status !== "pending" ? (
+            <div className="mt-8 rounded-3xl bg-warning-soft p-6 text-warning">
+              <p className="text-lg font-semibold">{inv.status === "expired" ? "This payment request has expired" : "This payment request was cancelled"}</p>
+              <p className="mt-1 text-sm">Ask {inv.merchantName} for a new one.</p>
+            </div>
+          ) : (
+            <>
+              <h2 className="mt-8 text-sm font-medium">Pay with</h2>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Chip active={mint === AUTO} onClick={() => choose(AUTO)}>
+                  ✨ Best token in my wallet
+                </Chip>
+                {POPULAR_TOKENS.map((t) => (
+                  <Chip key={t.mint} active={mint === t.mint} onClick={() => choose(t.mint)}>
+                    {t.symbol}
+                  </Chip>
+                ))}
+              </div>
+              <form
+                className="mt-3 flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (isBase58Address(custom.trim())) choose(custom.trim());
+                }}
+              >
+                <input
+                  value={custom}
+                  onChange={(e) => setCustom(e.target.value)}
+                  placeholder="Or paste any Solana token address"
+                  className="focus-ring min-h-11 flex-1 rounded-full border border-border bg-panel px-4 font-mono text-sm"
+                  aria-label="Token mint address"
+                />
+                <Button type="submit" variant="ghost" className="border border-border" disabled={!isBase58Address(custom.trim())}>
+                  Use
+                </Button>
+              </form>
+
+              {account && holdings && (
+                <div className="mt-6">
+                  <h3 className="text-sm font-medium">In your wallet</h3>
+                  <ul className="mt-2 divide-y divide-border overflow-hidden rounded-3xl bg-panel">
+                    {holdings.length === 0 && <li className="p-4 text-sm text-muted-foreground">No tokens found.</li>}
+                    {holdings.slice(0, 8).map((h) => (
+                      <li key={h.mint}>
+                        <button
+                          type="button"
+                          onClick={() => choose(h.mint)}
+                          className={cn("focus-ring flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-card", mint === h.mint && "bg-accent-soft")}
+                        >
+                          <TokenIcon src={h.image} symbol={h.symbol} />
+                          <span className="flex-1">
+                            <span className="block text-sm font-medium">{h.symbol}</span>
+                            <span className="block font-mono text-xs text-muted-foreground tabular-nums">
+                              {formatToken(h.amount)} {h.valueUsd !== null ? `· $${h.valueUsd.toFixed(2)}` : ""}
+                            </span>
+                          </span>
+                          <span className={cn("text-xs", h.enough ? "text-success" : "text-muted-foreground")}>{h.enough ? "Enough" : "Not enough"}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <QuotePanel mint={mint} quote={shown} err={quoteErr} loading={quoting} />
+            </>
+          )}
+        </section>
+
+        {/* ------------------------------------------------------- pay */}
+        <aside className="glass flex flex-col rounded-4xl p-6 md:p-8">
+          {pending ? (
+            <>
+              <div className="flex items-center justify-between">
+                <h2 className="font-semibold">Scan to pay with {selectedLabel}</h2>
+                <span className="font-mono text-sm tabular-nums text-muted-foreground" aria-label="Time left">
+                  {mm}:{ss}
+                </span>
+              </div>
+              <div className="mt-4 flex aspect-square items-center justify-center rounded-3xl bg-white p-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {qr ? <img src={qr} alt="Solana Pay QR code" className={cn("size-full", blocked && "opacity-20")} /> : <Loader2 className="size-6 animate-spin" />}
+              </div>
+              <p className="mt-3 text-center text-xs text-muted-foreground">Phantom, Solflare or Backpack: scan with the wallet&apos;s camera.</p>
+
+              <a
+                href={payUrl}
+                className="focus-ring mt-4 inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border px-6 text-[15px] font-medium hover:bg-card md:hidden"
+              >
+                <Smartphone className="size-4" /> Open in wallet app
+              </a>
+
+              {hasProvider && (
+                <div className="mt-4">
+                  {!account ? (
+                    <Button className="w-full" onClick={connect}>
+                      <Wallet className="size-4" /> Connect browser wallet
+                    </Button>
+                  ) : (
+                    <Button className="w-full" onClick={pay} disabled={blocked || paying !== "idle"}>
+                      {paying === "idle" && <>Pay {formatFiat(inv.fiat, inv.currency)} with {selectedLabel}</>}
+                      {paying === "building" && (
+                        <>
+                          <Loader2 className="size-4 animate-spin" /> Preparing…
+                        </>
+                      )}
+                      {paying === "signing" && (
+                        <>
+                          <Loader2 className="size-4 animate-spin" /> Approve in your wallet…
+                        </>
+                      )}
+                      {paying === "sent" && (
+                        <>
+                          <Loader2 className="size-4 animate-spin" /> Confirming on Solana…
+                        </>
+                      )}
+                    </Button>
+                  )}
+                  {account && <p className="mt-2 truncate text-center font-mono text-xs text-muted-foreground">{account}</p>}
+                </div>
+              )}
+              {payErr && <p className="mt-3 rounded-2xl bg-warning-soft p-3 text-sm text-warning">{payErr}</p>}
+
+              <ul className="mt-6 space-y-2 text-sm text-muted-foreground">
+                <li className="flex gap-2">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
+                  Liquidity checked with CoinGecko before you sign. Illiquid tokens are refused.
+                </li>
+                <li className="flex gap-2">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
+                  One transaction: your token is swapped and {inv.merchantName} receives exactly {inv.usdc.toFixed(2)} USDC
+                  {inv.settleType === "bank" ? ", paid out to their bank in naira" : ""}.
+                </li>
+              </ul>
+            </>
+          ) : (
+            <div className="flex flex-1 flex-col items-center justify-center text-center">
+              <p className="text-sm text-muted-foreground">
+                {cur.flag} {inv.currency} checkout by Payafy
+              </p>
+            </div>
+          )}
+          <p className="mt-auto pt-6 text-center text-xs text-muted-foreground">
+            Prices and liquidity: <a className="underline" href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Data by CoinGecko</a> · Swaps: Jupiter
+          </p>
+        </aside>
+      </div>
+    </main>
+  );
+}
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        "focus-ring min-h-9 rounded-full border px-4 text-sm font-medium transition-colors",
+        active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-panel hover:bg-card",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function TokenIcon({ src, symbol }: { src: string | null; symbol: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  if (src) return <img src={src} alt="" className="size-8 rounded-full bg-card" />;
+  return <span className="flex size-8 items-center justify-center rounded-full bg-card text-xs font-semibold">{symbol.slice(0, 3)}</span>;
+}
+
+function QuotePanel({ mint, quote, err, loading }: { mint: string; quote: Quote | null; err: string | null; loading: boolean }) {
+  if (mint === AUTO)
+    return (
+      <div className="mt-6 rounded-3xl bg-panel p-5 text-sm text-muted-foreground">
+        Scan the code and your wallet will be offered the <span className="text-foreground">best token you hold</span>: USDC if you have enough, otherwise the most
+        liquid token that covers the amount. You see the exact amount in your wallet before approving.
+      </div>
+    );
+  if (loading && !quote) return <div className="mt-6 flex items-center gap-2 rounded-3xl bg-panel p-5 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Getting a live quote…</div>;
+  if (err) return <div className="mt-6 rounded-3xl bg-warning-soft p-5 text-sm text-warning">{err}</div>;
+  if (!quote) return null;
+  const v = quote.verdict;
+  return (
+    <div className="mt-6 rounded-3xl bg-panel p-5">
+      <div className="flex items-center gap-3">
+        <TokenIcon src={quote.image} symbol={quote.symbol} />
+        <div className="flex-1">
+          <p className="text-sm text-muted-foreground">You pay about</p>
+          <p className="font-mono text-2xl font-semibold tabular-nums">
+            {formatToken(quote.amountIn)} {quote.symbol}
+          </p>
+        </div>
+      </div>
+      {quote.maxAmountIn > quote.amountIn && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          At most {formatToken(quote.maxAmountIn)} {quote.symbol} if the price moves (1% slippage).
+        </p>
+      )}
+      <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        <Stat label="Price" value={quote.priceUsd ? `$${quote.priceUsd < 0.01 ? quote.priceUsd.toPrecision(3) : quote.priceUsd.toFixed(4)}` : "–"} />
+        <Stat label="Liquidity" value={quote.liquidityUsd !== null ? formatCompactUsd(quote.liquidityUsd) : "–"} />
+        <Stat label="24h volume" value={quote.volume24hUsd !== null ? formatCompactUsd(quote.volume24hUsd) : "–"} />
+        <Stat label="Price impact" value={`${quote.priceImpactPct.toFixed(2)}%`} />
+      </dl>
+      <div
+        className={cn(
+          "mt-4 flex gap-2 rounded-2xl p-3 text-sm",
+          v.level === "ok" && "bg-success-soft text-success",
+          v.level === "warn" && "bg-warning-soft text-warning",
+          v.level === "block" && "bg-red-50 text-red-700",
+        )}
+      >
+        {v.level === "ok" ? <ShieldCheck className="size-4 shrink-0" /> : v.level === "warn" ? <AlertTriangle className="size-4 shrink-0" /> : <ShieldX className="size-4 shrink-0" />}
+        <span>
+          <span className="font-medium">{v.level === "ok" ? "Liquidity check passed. " : v.level === "warn" ? "Accepted with a warning. " : "Can't pay with this token. "}</span>
+          {v.reasons.join(" · ")}
+        </span>
+      </div>
+      {quote.route.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Route: {quote.route.join(" → ")}</p>}
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="font-mono tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+function Paid({ inv }: { inv: Invoice }) {
+  const p = inv.paid!;
+  return (
+    <div className="mt-8 rounded-3xl bg-success-soft p-6">
+      <CheckCircle2 className="size-10 text-success" />
+      <p className="mt-3 text-2xl font-semibold">Paid</p>
+      <p className="mt-1 text-sm">
+        {p.symbol && p.amountIn ? (
+          <>
+            You paid <span className="font-mono tabular-nums">{formatToken(p.amountIn)} {p.symbol}</span>.{" "}
+          </>
+        ) : null}
+        {inv.merchantName} received <span className="font-mono tabular-nums">{p.usdcReceived.toFixed(2)} USDC</span>
+        {inv.settleType === "bank" ? ", on its way to their bank in naira" : ""}.
+      </p>
+      <a href={`https://solscan.io/tx/${p.signature}`} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1 text-sm font-medium underline">
+        View transaction <ExternalLink className="size-3.5" />
+      </a>
+      {p.symbol && p.symbol !== "USDC" && <p className="mt-4 text-xs text-muted-foreground">Swapped to USDC in the same transaction.</p>}
+    </div>
+  );
+}

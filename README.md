@@ -46,7 +46,7 @@ Built for **Long Tail: A Solana Hackathon** (CoinGecko API × Superteam, 1–15 
 
 ## How Solana is used
 
-* **Solana Pay transaction requests.** Each charge's QR code is a `solana:` link to `/api/pay/<invoice>`. The wallet POSTs its account and Orcinus returns one signed-by-nobody v0 transaction for the customer to sign.
+* **Solana Pay transaction requests.** Each charge's QR code is a `solana:` link to `/api/pay/<invoice>`. The wallet POSTs its account and Orcinus returns an unsigned v0 transaction for the customer to sign.
 * **One transaction per payment.** It creates the merchant's USDC account if needed, runs a Jupiter swap (any SPL token or SOL → USDC) that delivers straight to the merchant, and adds a memo `orcinus:<invoice>` so the payment can be matched onchain.
 * **Payment detection from the chain.** Orcinus reads the merchant's USDC account and finds the transaction with the invoice memo. Nothing is trusted from the client.
 * **Wallets.** Phantom, Solflare and Backpack by QR code, deep link, or the browser extension on the checkout page. The checkout reads the connected wallet's token balances to pick the best token to pay with.

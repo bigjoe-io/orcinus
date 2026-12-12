@@ -171,7 +171,28 @@ export default function Developers() {
               For NGN checkouts, a customer can pay with a normal bank transfer. Our partner <a className="underline" href="https://paj.cash">PAJ Cash</a> gives an account number for that payment only, turns the naira
               into USDC and sends it to your payout.
             </p>
-            <p>The hosted checkout page does this for you. To show the account inside your own app, request it:</p>
+            <p>
+              The bank partner needs each customer verified once, with their BVN or NIN and a code sent by WhatsApp to the phone on that record. The hosted checkout page does all of this for you. To do it
+              inside your own app, start verification:
+            </p>
+            <Endpoint method="POST" path="/customers/verify" />
+            <Code>{`// request
+{ "id_type": "BVN", "id_number": "22212345678" }
+
+// response
+{
+  "object": "customer_verification",
+  "customer_id": "c_3f9a…",       // keep this for the customer's next payments
+  "status": "otp_sent",           // or "verified" if they were verified before
+  "session_id": "kyc_…",
+  "masked_phone": "+234******5678"
+}`}</Code>
+            <p>
+              Ask the customer for the code, then send it with <code>{`{ "otp": "123456", "customer_id": "c_…" }`}</code>. The status becomes <code>verified</code>. A status of <code>in_review</code> means
+              PAJ staff are checking the ID; <code>declined</code> comes with a <code>message</code> saying why. Orcinus never stores the ID number.
+            </p>
+            <Endpoint method="POST" path="/customers/verify/:session_id/otp" />
+            <p>Then request the account with <code>{`{ "customer_id": "c_…" }`}</code>:</p>
             <Endpoint method="POST" path="/checkouts/:id/bank-transfer" />
             <Code>{`"bank_transfer": {
   "account_number": "2151331466",
@@ -249,6 +270,10 @@ export function verify(rawBody, header, secret) {
                   ["GET", "/checkouts?limit=20", "Your recent checkouts, newest first", true],
                   ["GET", "/checkouts/:id", "Get one, after checking for its payment", true],
                   ["POST", "/checkouts/:id/bank-transfer", "Account number for a naira transfer", true],
+                  ["POST", "/customers/verify", "Start BVN/NIN check for bank transfer", true],
+                  ["POST", "/customers/verify/:session/otp", "Confirm the WhatsApp code", true],
+                  ["POST", "/customers/verify/:session/resend", "Send the code again", true],
+                  ["GET", "/customers/:id", "Is this customer verified?", true],
                   ["POST", "/checkouts/:id/cancel", "Cancel a pending checkout", true],
                   ["GET", "/checkouts/:id/qr", "QR code (SVG) of the checkout page", false],
                   ["GET", "/checkouts/:id/quote?token=", "Price and liquidity check for a token", false],
@@ -276,6 +301,7 @@ export function verify(rawBody, header, secret) {
                 ["400 invalid_request", "", "Something in the request is missing or wrong. The message says what."],
                 ["401 authentication_error", "", "Missing, wrong or replaced API key."],
                 ["404 not_found", "", "No such checkout for this key."],
+                ["403 customer_not_verified", "", "Bank transfer for a customer who hasn't finished verification."],
                 ["409 invalid_state", "", "For example, cancelling a checkout that's already paid."],
                 ["429 rate_limited", "", "Over 60 requests a minute."],
                 ["502 bank_partner_error", "", "The bank partner didn't answer. Try again."],

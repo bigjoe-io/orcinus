@@ -62,6 +62,18 @@ export type PajTx = {
   bank: string;
 };
 
+export type KycIdType = "BVN" | "NIN";
+export type KycStatus = "OTP_SENT" | "VERIFIED" | "IN_REVIEW" | "DECLINED";
+export type KycSession = {
+  sessionId?: string;
+  status: KycStatus;
+  externalUserId: string;
+  tier?: string;
+  declineCode?: "ID_NOT_VERIFIED" | "ATTEMPTS_EXCEEDED" | "ALREADY_LINKED";
+  expiresAt?: string;
+  maskedPhone?: string;
+};
+
 export const paj = {
   /** Naira per 1 USD when cashing out (PAJ's off-ramp rate). */
   sellRate: (currency = "NGN") =>
@@ -100,7 +112,7 @@ export const paj = {
    * Bank-transfer checkout: PAJ returns an account to pay `fiat` naira into, and
    * sends the USDC it buys to `recipient` (the merchant's Solana address).
    */
-  createOnramp: (p: { fiat: number; recipient: string; reference: string; webhookURL?: string }) =>
+  createOnramp: (p: { fiat: number; recipient: string; customer: string; reference: string; webhookURL?: string }) =>
     v2<PajTx>("/onramp", {
       method: "POST",
       body: {
@@ -109,9 +121,31 @@ export const paj = {
         recipient: p.recipient,
         mint: USDC_SOLANA_MINT,
         chain: "SOLANA",
-        userExternalId: p.reference,
+        externalUserId: p.customer,
+        referenceId: p.reference,
         ...(p.webhookURL ? { webhookURL: p.webhookURL } : {}),
       },
+    }),
+
+  /** Starts identity checks: PAJ sends a code by WhatsApp to the phone on the BVN/NIN record. */
+  kycStart: (p: { customer: string; idType: KycIdType; idNumber: string }) =>
+    v2<KycSession>("/kyc/sessions", {
+      method: "POST",
+      body: { externalUserId: p.customer, idType: p.idType, idNumber: p.idNumber, country: "NG" },
+      timeoutMs: 45_000,
+    }),
+
+  kycVerify: (sessionId: string, otp: string) =>
+    v2<KycSession>(`/kyc/sessions/${encodeURIComponent(sessionId)}/verify-otp`, { method: "POST", body: { otp } }),
+
+  kycResend: (sessionId: string) =>
+    v2<{ maskedPhone?: string; expiresAt?: string }>(`/kyc/sessions/${encodeURIComponent(sessionId)}/resend-otp`, { method: "POST" }),
+
+  /** The customer's KYC record, or null if PAJ has never seen them. */
+  customer: (customer: string) =>
+    v2<{ externalUserId: string; status: KycStatus; tier?: string }>(`/customers/${encodeURIComponent(customer)}`).catch((e) => {
+      if (e instanceof PajError && e.status === 404) return null;
+      throw e;
     }),
 
   transaction: (id: string) => v2<PajTx>(`/transaction/${encodeURIComponent(id)}`),

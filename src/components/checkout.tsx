@@ -90,8 +90,6 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
   const hasProvider = useSyncExternalStore(noopSubscribe, () => Boolean(getProvider()), () => false);
   const [now, setNow] = useState(() => Date.now());
   const [method, setMethod] = useState<"token" | "bank">(initial.bank ? "bank" : "token");
-  const [bankBusy, setBankBusy] = useState(false);
-  const [bankErr, setBankErr] = useState<string | null>(null);
 
   const pending = inv.status === "pending";
   const payUrl = useMemo(
@@ -140,16 +138,6 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
       clearInterval(t);
     };
   }, [mint, inv.id, pending]);
-
-  const startBank = useCallback(async () => {
-    setBankBusy(true);
-    setBankErr(null);
-    const r = await fetch(`/api/invoices/${inv.id}/bank`, { method: "POST" }).catch(() => null);
-    const j = r ? await r.json().catch(() => ({})) : {};
-    if (r?.ok) setInv(j);
-    else setBankErr(j.error ?? "Couldn't get an account number. Try again.");
-    setBankBusy(false);
-  }, [inv.id]);
 
   const connect = useCallback(async () => {
     const p = getProvider();
@@ -244,7 +232,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
                 </div>
               )}
               {method === "bank" ? (
-                <BankPanel inv={inv} busy={bankBusy} err={bankErr} onStart={startBank} />
+                <BankPanel inv={inv} onInvoice={setInv} />
               ) : (
               <>
               <h2 className="mt-8 text-sm font-medium">Pay with</h2>
@@ -320,7 +308,7 @@ export function Checkout({ initial, baseUrl }: { initial: Invoice; baseUrl: stri
                 <span className="font-mono text-sm tabular-nums text-muted-foreground">{mm}:{ss}</span>
               </div>
               <ol className="mt-4 space-y-3 text-sm text-muted-foreground">
-                <li className="flex gap-3"><Step n={1} />Tap <span className="text-foreground">Get account number</span>.</li>
+                <li className="flex gap-3"><Step n={1} />Tap <span className="text-foreground">Get account number</span>. The first time, confirm your BVN or NIN with a WhatsApp code.</li>
                 <li className="flex gap-3"><Step n={2} />Send exactly {formatFiat(inv.fiat, inv.currency)} from any Nigerian bank app: OPay, Moniepoint, Kuda, GTBank…</li>
                 <li className="flex gap-3"><Step n={3} />This page turns green when it lands. {inv.merchantName} receives USDC{inv.settleType === "bank" ? ", paid out to their bank" : ""}.</li>
               </ol>
@@ -598,15 +586,165 @@ function CopyRow({ label, value, mono = true }: { label: string; value: string; 
   );
 }
 
-function BankPanel({ inv, busy, err, onStart }: { inv: Invoice; busy: boolean; err: string | null; onStart: () => void }) {
+const KYC_KEY = "orcinus:kyc";
+type KycState = { status: string; sessionId: string | null; maskedPhone: string | null; message: string | null; customer: string };
+
+function BankPanel({ inv, onInvoice }: { inv: Invoice; onInvoice: (i: Invoice) => void }) {
   const b = inv.bank;
-  if (!b || b.status === "ERROR")
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [step, setStep] = useState<"start" | "id" | "otp">("start");
+  const [idType, setIdType] = useState<"BVN" | "NIN">("BVN");
+  const [idNumber, setIdNumber] = useState("");
+  const [otp, setOtp] = useState("");
+  const [kyc, setKyc] = useState<KycState | null>(null);
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (step !== "otp") return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [step]);
+
+  const call = useCallback(
+    async (body: Record<string, unknown>) => {
+      setBusy(true);
+      setErr(null);
+      try {
+        const r = await fetch(`/api/invoices/${inv.id}/bank`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }).catch(() => null);
+        const j = r ? await r.json().catch(() => ({})) : {};
+        if (!r?.ok) {
+          setErr(j.error ?? "Something went wrong. Try again.");
+          return;
+        }
+        if (j.invoice) {
+          if (j.customer) localStorage.setItem(KYC_KEY, j.customer);
+          onInvoice(j.invoice);
+          return;
+        }
+        if (j.kyc === "required") {
+          localStorage.removeItem(KYC_KEY);
+          setStep("id");
+          return;
+        }
+        if (j.kyc) {
+          setKyc(j.kyc);
+          if (j.kyc.status === "OTP_SENT") {
+            setStep("otp");
+            setOtp("");
+            setResendAt(Date.now() + 60_000);
+            setNow(Date.now());
+          } else setErr(j.kyc.message ?? "Verification didn't go through. Pay with a token instead.");
+          return;
+        }
+        if (j.resent) {
+          setKyc((k) => (k ? { ...k, maskedPhone: j.resent.maskedPhone ?? k.maskedPhone } : k));
+          setResendAt(Date.now() + 60_000);
+          setNow(Date.now());
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [inv.id, onInvoice],
+  );
+
+  const start = () => call({ action: "start", customer: localStorage.getItem(KYC_KEY) });
+
+  if (!b || b.status === "ERROR") {
+    if (step === "id")
+      return (
+        <form
+          className="mt-6 rounded-lg bg-panel p-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            call({ action: "kyc", idType, idNumber });
+          }}
+        >
+          <p className="text-sm font-medium">Verify once to pay by bank</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            The bank partner needs your BVN or NIN the first time. We&apos;ll send a code to the phone on that record by WhatsApp.
+          </p>
+          <div className="mt-4 grid grid-cols-2 gap-1 rounded-md bg-background p-1 text-sm">
+            {(["BVN", "NIN"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setIdType(t)}
+                className={cn("rounded py-1.5 font-medium transition-colors", idType === t ? "bg-foreground text-background" : "text-muted-foreground")}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+          <input
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={11}
+            placeholder={`11-digit ${idType}`}
+            value={idNumber}
+            onChange={(e) => setIdNumber(e.target.value.replace(/\D/g, "").slice(0, 11))}
+            className="mt-3 w-full rounded-md border border-border bg-background px-3 py-2.5 font-mono text-base tabular-nums tracking-wider outline-none focus:border-foreground"
+          />
+          <Button type="submit" className="mt-3 w-full" disabled={busy || idNumber.length !== 11}>
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />} Send code
+          </Button>
+          {err && <p className="mt-3 rounded-md bg-warning-soft p-3 text-sm text-warning">{err}</p>}
+          <p className="mt-3 text-xs text-muted-foreground">Checked by PAJ Cash. Orcinus never stores your {idType}.</p>
+        </form>
+      );
+    if (step === "otp" && kyc)
+      return (
+        <form
+          className="mt-6 rounded-lg bg-panel p-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            call({ action: "otp", sessionId: kyc.sessionId, otp, customer: kyc.customer });
+          }}
+        >
+          <p className="text-sm font-medium">Enter the code</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Sent by WhatsApp to {kyc.maskedPhone ?? "the phone on your ID"}. It lasts 10 minutes.
+          </p>
+          <input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={8}
+            placeholder="Code"
+            value={otp}
+            onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 8))}
+            className="mt-4 w-full rounded-md border border-border bg-background px-3 py-2.5 text-center font-mono text-lg tabular-nums tracking-[0.4em] outline-none focus:border-foreground"
+          />
+          <Button type="submit" className="mt-3 w-full" disabled={busy || otp.length < 4}>
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} Verify and get account
+          </Button>
+          {err && <p className="mt-3 rounded-md bg-warning-soft p-3 text-sm text-warning">{err}</p>}
+          <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
+            <button type="button" className="underline-offset-2 hover:underline" onClick={() => setStep("id")}>
+              Use a different ID
+            </button>
+            <button
+              type="button"
+              disabled={busy || now < resendAt}
+              className="underline-offset-2 hover:underline disabled:no-underline disabled:opacity-60"
+              onClick={() => call({ action: "resend", sessionId: kyc.sessionId })}
+            >
+              {now < resendAt ? `Resend in ${Math.ceil((resendAt - now) / 1000)}s` : "Resend code"}
+            </button>
+          </div>
+        </form>
+      );
     return (
       <div className="mt-6 rounded-lg bg-panel p-5">
         <p className="text-sm text-muted-foreground">
           Pay {formatFiat(inv.fiat, inv.currency)} from any Nigerian bank app. You&apos;ll get an account number just for this payment.
         </p>
-        <Button className="mt-4 w-full" onClick={onStart} disabled={busy}>
+        <Button className="mt-4 w-full" onClick={start} disabled={busy}>
           {busy ? (
             <>
               <Loader2 className="size-4 animate-spin" /> Getting an account…
@@ -620,6 +758,7 @@ function BankPanel({ inv, busy, err, onStart }: { inv: Invoice; busy: boolean; e
         {(err || b?.status === "ERROR") && <p className="mt-3 rounded-md bg-warning-soft p-3 text-sm text-warning">{err ?? "That transfer failed. Get a new account number."}</p>}
       </div>
     );
+  }
   return (
     <div className="mt-6 rounded-lg bg-panel p-5">
       <CopyRow label="Amount to send (exactly)" value={formatFiat(b.fiat, "NGN")} />

@@ -4,7 +4,7 @@ import { fiatPerUsdc, tokenMarket, tokenMarkets, type TokenMarket } from "./coin
 import { config, pajEnabled } from "./config";
 import { CURRENCIES, type Currency } from "./currencies";
 import { JupiterError, maxInUnits, quoteForUsdc, routeLabels, swapInstructions, type JupQuote } from "./jupiter";
-import { paj } from "./paj";
+import { paj, PajError } from "./paj";
 import {
   buildSwapTransfer,
   buildUsdcTransfer,
@@ -109,12 +109,16 @@ export const bankTransferAvailable = (i: Invoice) => pajEnabled() && i.currency 
  * price into. PAJ buys USDC with it and sends it to the merchant's address.
  * Reuses the order if one was already made for this invoice.
  */
-export async function startBankTransfer(inv: Invoice): Promise<Invoice> {
+export async function startBankTransfer(inv: Invoice, customer: string): Promise<Invoice> {
   if (inv.status !== "pending") throw new PayError(`This payment request is ${inv.status}`);
   if (Date.now() > inv.expiresAt) throw new PayError("This payment request has expired. Ask for a new one.");
   if (!bankTransferAvailable(inv)) throw new PayError("Bank transfer isn't available for this payment");
   if (inv.bank && inv.bank.status !== "ERROR") return inv;
-  const tx = await paj.createOnramp({ fiat: inv.fiat, recipient: inv.settleTo, reference: inv.id });
+  const tx = await paj.createOnramp({ fiat: inv.fiat, recipient: inv.settleTo, customer, reference: inv.id }).catch((e) => {
+    // PAJ refuses orders for customers it doesn't know (404) or hasn't verified (403/400).
+    if (e instanceof PajError && [400, 403, 404].includes(e.status) && /verif|customer|kyc/i.test(e.message)) throw new KycRequired();
+    throw e;
+  });
   const bank = {
     pajId: tx.id,
     accountNumber: tx.accountNumber,
@@ -342,6 +346,12 @@ async function autoPick(inv: Invoice, owner: string): Promise<PayQuote> {
 }
 
 export class PayError extends Error {}
+/** The customer must verify their ID (BVN/NIN) before a bank transfer. */
+export class KycRequired extends PayError {
+  constructor() {
+    super("Verify your ID once to pay by bank transfer");
+  }
+}
 
 /** Builds the transaction a wallet signs (Solana Pay transaction request). */
 export async function buildPayment(inv: Invoice, account: string, mint: string | "auto") {

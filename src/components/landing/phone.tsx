@@ -60,7 +60,6 @@ export async function TelegramChat({ amount = "₦15,000", note = "jollof rice",
 
       <div
         className="flex flex-1 flex-col justify-start gap-2 overflow-hidden px-3 py-3"
-        style={{ backgroundImage: "radial-gradient(rgb(255 255 255 / 0.5) 1px, transparent 1px)", backgroundSize: "14px 14px" }}
       >
         <Bubble out at={0.3}>
           {amount.replace("₦", "").replace(",", "")} {note}

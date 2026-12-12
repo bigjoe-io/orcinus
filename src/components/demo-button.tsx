@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
 /** Creates a small real checkout for the demo merchant and opens it. */
-export function DemoButton({ className, variant = "ghost" }: { className?: string; variant?: "primary" | "ghost" | "inverse" }) {
+export function DemoButton({ className, variant = "ghost", label = "Try a live checkout" }: { className?: string; variant?: "primary" | "ghost" | "inverse"; label?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -28,7 +28,7 @@ export function DemoButton({ className, variant = "ghost" }: { className?: strin
           }
         }}
       >
-        {busy && <Loader2 className="size-4 animate-spin" />} Try a live checkout
+        {busy && <Loader2 className="size-4 animate-spin" />} {label}
       </Button>
       {err && <span className="text-xs text-warning">{err}</span>}
     </span>
